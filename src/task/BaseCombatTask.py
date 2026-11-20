@@ -35,6 +35,10 @@ class CharRevivedException(CharDeadException):
     pass
 
 
+class RotationHandoffFailed(Exception):
+    """Return control to the combat loop after an unconfirmed handoff."""
+
+
 mismatched_names = {
     "Douling": "Buling",
     "Xigelika": "Sigrika",
@@ -792,8 +796,14 @@ class BaseCombatTask(CombatCheck):
             if slot is not None and slot == self._combat_team_slot():
                 self.load_chars()
             return
-        with self._rotation_pacing.active():
-            current.perform()
+        try:
+            with self._rotation_pacing.active():
+                current.perform()
+        except RotationHandoffFailed:
+            self.next_frame()
+
+    def abort_rotation(self):
+        raise RotationHandoffFailed
 
     def _combat_team_slot(self):
         visible, slot, count = self.in_team()

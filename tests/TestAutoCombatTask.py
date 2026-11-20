@@ -119,6 +119,17 @@ class TestAutoCombatTask(unittest.TestCase):
 
         self.task.send_key.assert_called_once_with(2, down_time=0.04)
 
+    def test_aborted_rotation_keeps_combat_context(self):
+        current = self.seed_combat()
+        self.task.next_frame = Mock()
+        current.perform.side_effect = self.task.abort_rotation
+
+        self.task.perform_current_char()
+
+        self.assertTrue(self.task._in_combat)
+        self.assertIs(self.task.get_current_char(), current)
+        self.task.next_frame.assert_called_once_with()
+
     def test_finds_imported_teammate_by_character_class(self):
         imported_linnai = type('Linnai', (BaseChar,), {})(self.task, 1)
         self.task.chars = [BaseChar(self.task, 0), imported_linnai, None]

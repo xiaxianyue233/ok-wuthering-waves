@@ -14,7 +14,7 @@ from urllib.parse import quote
 from urllib.request import Request, urlopen
 from zipfile import ZIP_DEFLATED, ZipFile
 
-from rotations import (optimize_hiyuki_team, optimize_index_switch, optimize_named_switch,
+from rotations import (optimize_attack_switch, optimize_hiyuki_team, optimize_index_switch, optimize_named_switch,
                        optimize_script, optimize_switches)
 
 
@@ -63,10 +63,11 @@ def patch_archive(name, content):
         original = data.decode('utf-8-sig').replace('\r\n', '\n')
         previous = optimize_script(name, filename, original)
         previous_switches = optimize_index_switch(optimize_switches(previous))
-        patched = optimize_named_switch(name, optimize_hiyuki_team(name, filename, previous_switches))
+        previous_handoffs = optimize_named_switch(name, optimize_hiyuki_team(name, filename, previous_switches))
+        patched = optimize_attack_switch(previous_handoffs)
         if patched != original:
             compile(patched, filename, 'exec')
-            edits[filename] = ({original, previous, previous_switches}, patched)
+            edits[filename] = ({original, previous, previous_switches, previous_handoffs}, patched)
     if not edits:
         return content, edits
     for filename, (_, patched) in edits.items():

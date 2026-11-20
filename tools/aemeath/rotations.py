@@ -34,6 +34,91 @@ QUICK_SWITCH = '''    def quick_switch(self, target, click_during=False, time_ou
 '''
 
 
+ATTACK_QUICK_SWITCH = '''    def quick_switch(self, target, click=False, click_during=None, settle=None, time_out=None,
+                     read_con=False, assume_con=False, click_interval=None, click_first=False):
+        if target is None or not 0 <= target.index < len(self.task.chars):
+            return False
+        if self.task.chars[target.index] is not target:
+            return False
+        source = self.cur if self.cur is not None else self
+        time_out = self.SWITCH_TIME_OUT if time_out is None else time_out
+        if target is source:
+            return self.task.request_rotation_switch(source, target, time_out)
+        settle = self.SWITCH_SETTLE if settle is None else settle
+        click_during = self.poking if click_during is None else click_during
+        click_interval = max(0.16, self.A_INTERVAL if click_interval is None else click_interval)
+        start = time.monotonic()
+        next_send = start
+        next_attack = start
+        previous_slot = None
+        attempts = 0
+        sent = False
+        con_full = False
+        opening_attacks = int(click_first)
+        while time.monotonic() - start < time_out:
+            slot = self.task._combat_team_slot()
+            now = time.monotonic()
+            if slot == target.index == previous_slot and sent:
+                self.handoff(source, target, con_full)
+                self.macro_mark(f'>{target.name[:3]}{"^" if con_full else ""}({now - start:.2f})')
+                if click:
+                    self.click()
+                    self.macro_mark(f'{target.name[:3]}A')
+                self.macro_gap(settle)
+                return True
+            if slot == source.index == previous_slot:
+                # Finish the departing character's attack only while they are visibly on field.
+                if opening_attacks and now >= next_attack:
+                    self.click()
+                    opening_attacks -= 1
+                    next_attack = now + click_interval
+                elif not opening_attacks and attempts < 3 and now >= next_send:
+                    if not attempts:
+                        con_full = assume_con or (read_con and bool(source.is_con_full()))
+                        self.switch_press_at = time.time()
+                    sent = self.task.send_key(target.index + 1, down_time=self.SWITCH_KEY_DOWN_TIME) or sent
+                    attempts += 1
+                    next_send = time.monotonic() + max(0.42, self.SWITCH_KEY_INTERVAL)
+                elif sent and click_during and now >= next_attack:
+                    self.click()
+                    next_attack = now + click_interval
+            previous_slot = slot
+            self.task.next_frame()
+        self.logger.warning(f'switch to {target.name} timed out after {attempts} attempts')
+        self.macro_mark(f'>{target.name[:3]}FAIL')
+        return False
+'''
+
+
+def optimize_attack_switch(source):
+    signature = ('def quick_switch(self, target, click=False, click_during=None, settle=None, time_out=None,\n'
+                 '                     read_con=False, assume_con=False, click_interval=None,\n'
+                 '                     click_first=False):')
+    if signature not in source or 'untrusted_hits >= self.UNTRUSTED_CONFIRM' not in source:
+        return source
+    source = swap_method(source, 'quick_switch', ATTACK_QUICK_SWITCH)
+    # A fire-and-forget call would otherwise continue the rotation on the outgoing character.
+    calls = [node for node in ast.walk(ast.parse(source)) if isinstance(node, ast.Expr)
+             and isinstance(node.value, ast.Call) and isinstance(node.value.func, ast.Attribute)
+             and node.value.func.attr == 'quick_switch'
+             and isinstance(node.value.func.value, ast.Name) and node.value.func.value.id == 'self']
+    lines = source.splitlines(keepends=True)
+    for node in sorted(calls, key=lambda node: node.lineno, reverse=True):
+        indent = ' ' * node.col_offset
+        line = lines[node.lineno - 1]
+        lines[node.lineno - 1] = indent + 'if not ' + line[node.col_offset:]
+        # Keep existing arguments and comments on multiline calls.
+        final = lines[node.end_lineno - 1]
+        end = node.end_col_offset
+        if node.end_lineno == node.lineno:
+            end += len('if not ')
+        # AST columns are byte offsets. Convert before slicing a line with Chinese text.
+        end = len(final.encode('utf-8')[:end].decode('utf-8'))
+        lines[node.end_lineno - 1] = final[:end] + ':' + final[end:]
+        lines.insert(node.end_lineno, indent + '    self.task.abort_rotation()\n')
+    return ''.join(lines)
+
+
 def optimize_switches(source):
     direct_switch_signature = 'def quick_switch(self, target, click_during=False, time_out=None, read_con=False, assume_con=False):'
     if direct_switch_signature in source and 'def handoff(self, from_char, to_char, con_full):' in source:
