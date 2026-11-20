@@ -901,6 +901,10 @@ class BaseCombatTask(CombatCheck):
                     current_char.last_outro_time = current_time
                 break
             if now >= deadline:
+                if self._in_combat and self.in_combat():
+                    logger.warning(f'Switch unconfirmed after {attempts} attempts, retrying rotation: '
+                                   f'{current_char} -> {switch_to}')
+                    self.abort_rotation()
                 self.raise_not_in_combat(f'switch not confirmed after {attempts} attempts: {current_char} -> {switch_to}')
             # An intro can hide the HUD. Wait for a visible current role before sending another key.
             if confirmed_slot == current_char.index:

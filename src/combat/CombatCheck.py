@@ -24,6 +24,8 @@ CLOUD_LOCK_GOLD_RATIO = 0.02
 CLOUD_RETARGET_INTERVAL = 0.8
 # 串流血条的渐变/压缩会让同一条血条仅约 60% 像素落在颜色范围内。
 CLOUD_HEALTH_BAR_FILL = 0.6
+PC_RETARGET_INTERVAL = 0.8
+PC_HEALTH_LOST_GRACE = 1.2
 
 
 class CombatCheck(BaseWWTask):
@@ -51,6 +53,8 @@ class CombatCheck(BaseWWTask):
         self.has_lavitator = False
         self.target_enemy_error_notified = False
         self._cloud_health_lost_at = 0
+        self._pc_health_seen_at = 0
+        self._pc_retarget_at = 0
         self.cds = {
         }
         self.esc_count = 0
@@ -88,6 +92,8 @@ class CombatCheck(BaseWWTask):
         self.boss_health = None
         self.boss_health_box = None
         self._cloud_health_lost_at = 0
+        self._pc_health_seen_at = 0
+        self._pc_retarget_at = 0
         self.last_in_realm_not_combat = 0
         self.has_lavitator = False
         self.can_break = False
@@ -167,15 +173,20 @@ class CombatCheck(BaseWWTask):
                 return self.reset_to_false(reason='on_combat_check failed')
             if self.has_target():
                 self.last_in_realm_not_combat = 0
+                self._pc_health_seen_at = 0
+                self._pc_retarget_at = 0
                 return self.scene.set_in_combat()
             has_health = self.check_health_bar()
-            if self.is_browser() and self.cloud_health_bar_grace(has_health):
+            browser = self.is_browser()
+            if browser and self.cloud_health_bar_grace(has_health):
                 # 云游戏: 未锁定但敌人血条仍在(或刚消失不久)即视为战斗中,
                 # 且要先于结束条件判断, 避免技能特效/血条闪烁让声骸识别误判战斗结束
                 self.last_in_realm_not_combat = 0
                 return self.scene.set_in_combat()
             if self.combat_end_condition is not None and self.combat_end_condition():
                 return self.reset_to_false(reason='end condition reached')
+            if not browser and self.retarget_during_health_grace(has_health):
+                return self.scene.set_in_combat()
             retarget_timeout = 30 if has_health else self.target_enemy_time_out
             if self.target_enemy(wait=True, time_out=retarget_timeout, check_health=has_health):
                 logger.debug(f'retarget enemy succeeded')
@@ -329,6 +340,18 @@ class CombatCheck(BaseWWTask):
         if not self._cloud_health_lost_at:
             self._cloud_health_lost_at = now
         return now - self._cloud_health_lost_at < grace
+
+    def retarget_during_health_grace(self, has_health):
+        """Let the current rotation continue while a visible enemy can be re-locked."""
+        now = time.monotonic()
+        if has_health:
+            self._pc_health_seen_at = now
+        elif not self._pc_health_seen_at or now - self._pc_health_seen_at >= PC_HEALTH_LOST_GRACE:
+            return False
+        if now >= self._pc_retarget_at:
+            self._pc_retarget_at = now + PC_RETARGET_INTERVAL
+            self.middle_click()
+        return True
 
     def cloud_lock_icon_gold_ratio(self):
         """云游戏: 定位锁定图标, 返回其中金色像素占比; 找不到图标返回 None。"""

@@ -1,5 +1,6 @@
 import time
 import unittest
+from unittest.mock import Mock, patch
 from config import config
 from ok.test.TaskTestCase import TaskTestCase
 from src.char.BaseChar import BaseChar
@@ -110,7 +111,7 @@ class TestCombatCheck(TaskTestCase):
         self.assertTrue(task.do_check_in_combat(False))
         self.assertEqual(order, ['load_chars', ('has_target', True)])
 
-    def test_in_combat_retarget_with_health_bar_extends_timeout(self):
+    def test_pc_health_bar_grace_retargets_without_blocking_rotation(self):
         task = AutoCombatTask.__new__(AutoCombatTask)
         task._abyss_force_combat_until = 0
         task._in_combat = True
@@ -124,13 +125,23 @@ class TestCombatCheck(TaskTestCase):
         task.check_health_bar = lambda: True
         task.target_enemy_time_out = 3
         task.is_browser = lambda: False
+        task._pc_health_seen_at = 0
+        task._pc_retarget_at = 0
+        task.middle_click = Mock()
+        task.target_enemy = Mock(return_value=False)
 
-        calls = []
-        task.target_enemy = lambda wait, time_out, check_health: calls.append((wait, time_out, check_health)) or True
-
-        result = task.do_check_in_combat(False)
-        self.assertTrue(result)
-        self.assertEqual(calls, [(True, 30, True)])
+        with patch('src.combat.CombatCheck.time.monotonic', return_value=10) as clock:
+            self.assertTrue(task.do_check_in_combat(False))
+            clock.return_value = 10.3
+            self.assertTrue(task.do_check_in_combat(False))
+            task.middle_click.assert_called_once_with()
+            clock.return_value = 10.9
+            task.check_health_bar = lambda: False
+            self.assertTrue(task.do_check_in_combat(False))
+            clock.return_value = 12.3
+            self.assertFalse(task.retarget_during_health_grace(False))
+        self.assertEqual(task.middle_click.call_count, 2)
+        task.target_enemy.assert_not_called()
 
     def test_in_combat_retarget_without_health_bar_uses_default_timeout(self):
         task = AutoCombatTask.__new__(AutoCombatTask)
@@ -146,6 +157,8 @@ class TestCombatCheck(TaskTestCase):
         task.check_health_bar = lambda: False
         task.target_enemy_time_out = 3
         task.is_browser = lambda: False
+        task._pc_health_seen_at = 0
+        task._pc_retarget_at = 0
         task.should_check_monthly_card = lambda: False
         task.reset_to_false = lambda reason: False
 

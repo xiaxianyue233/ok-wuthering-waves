@@ -130,6 +130,27 @@ class TestAutoCombatTask(unittest.TestCase):
         self.assertIs(self.task.get_current_char(), current)
         self.task.next_frame.assert_called_once_with()
 
+    def test_switch_timeout_retries_rotation_if_combat_is_still_active(self):
+        current = self.seed_combat()
+        target = BaseChar(self.task, 1, char_name='target')
+        self.task.chars[1] = target
+        self.task._choose_switch_target = Mock(return_value=target)
+        self.task.update_lib_portrait_icon = Mock()
+        self.task.in_combat = Mock(return_value=True)
+        self.task.next_frame = Mock()
+        self.task.raise_not_in_combat = Mock()
+        self.task.switch_char_time_out = 1
+        current.perform.side_effect = lambda: self.task.switch_next_char(current, free_intro=True)
+        self.task.in_team.side_effect = [(True, 0, 3), (False, -1, 0)]
+
+        with patch('src.task.BaseCombatTask.time.monotonic', side_effect=[0, 1.1]):
+            self.task.perform_current_char()
+
+        self.task.raise_not_in_combat.assert_not_called()
+        self.assertTrue(self.task._in_combat)
+        self.assertTrue(current.is_current_char)
+        self.assertFalse(target.is_current_char)
+
     def test_finds_imported_teammate_by_character_class(self):
         imported_linnai = type('Linnai', (BaseChar,), {})(self.task, 1)
         self.task.chars = [BaseChar(self.task, 0), imported_linnai, None]

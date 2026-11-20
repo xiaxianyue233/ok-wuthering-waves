@@ -110,7 +110,26 @@ def optimize_attack_switch(source):
         source = swap_method(source, '_await_switch', '')
     elif ('def quick_switch(self, target, click=False, click_during=None, settle=None, time_out=None,' not in source
           or '                     click_first=False):' not in source):
-        return source
+        if 'def quick_switch(self, target, click=False, click_during=False, settle=None, time_out=None,' in source:
+            method = replace(method, 'click_during=None, settle', 'click_during=False, settle')
+            method = replace(method, 'read_con=False, assume_con=False, click_interval=None, click_first=False):',
+                             'read_con=False):')
+            method = replace(method, '        click_during = self.poking if click_during is None else click_during\n', '')
+            method = replace(method, 'max(0.16, self.A_INTERVAL if click_interval is None else click_interval)',
+                             'max(0.16, self.M_OPEN_A_INTERVAL)')
+            method = replace(method, '        opening_attacks = int(click_first)\n', '        opening_attacks = 0\n')
+            method = replace(method, 'assume_con or (read_con and bool(source.is_con_full()))',
+                             'read_con and bool(source.is_con_full())')
+            method = replace(method, 'self.macro_gap(settle)', 'self.macro_wait(settle)')
+        elif ('def quick_switch(self, target, click=False, click_during=None, settle=None, time_out=None,' in source
+              and '                     read_con=False, assume_con=False, click_interval=None):' in source):
+            method = replace(method, 'click_interval=None, click_first=False):', 'click_interval=None):')
+            method = replace(method, '        opening_attacks = int(click_first)\n', '        opening_attacks = 0\n')
+            method = replace(method, '            now = time.monotonic()\n',
+                             '            if slot is not None:\n                self.hud_seen_at = time.time()\n'
+                             '            now = time.monotonic()\n')
+        else:
+            return source
     source = swap_method(source, 'quick_switch', method)
     # A fire-and-forget call would otherwise continue the rotation on the outgoing character.
     calls = [node for node in ast.walk(ast.parse(source)) if isinstance(node, ast.Expr)
@@ -238,26 +257,13 @@ HIYUKI_WAVE_GATE = '''
 '''
 
 
-def optimize_hiyuki_team(archive, filename, source):
-    if not archive.startswith('Hiyuki_Lucilla_Suisui_'):
-        return source
-    if archive in {'Hiyuki_Lucilla_Suisui_楽山_1.0.1.zip', 'Hiyuki_Lucilla_Suisui_楽山_1.1.1.zip'}:
-        if filename in {'Hiyuki.py', 'Suisui.py'}:
-            source = swap_method(source, 'switch_target', '''    def switch_target(self):
+NAMED_SWITCH_TARGET = '''    def switch_target(self):
         return next((char for char in self.task.chars
                      if char is not None and char is not self and char.char_name == self.SWITCH_TARGET_NAME), None)
-''')
-        if filename == 'Hiyuki.py':
-            has_wave_gate = archive.endswith('_1.1.1.zip')
-            method = HIYUKI_SWITCH.format(wave_wait=HIYUKI_WAIT_FOR_WAVE if has_wave_gate else '')
-            if has_wave_gate:
-                method += HIYUKI_WAVE_GATE
-            source = swap_method(source, 'direct_switch', method)
-        elif filename == 'Suisui.py':
-            source = replace(source, '        if not self.switch_to_index(target.index):\n',
-                             '        if not self.task.request_rotation_switch(self, target, self.DPS_TOUCH_OUT_TIMEOUT):\n')
-            source = swap_method(source, 'switch_to_index', '')
-            source = swap_method(source, 'dps_touch', '''    def dps_touch(self):
+'''
+
+
+SUISUI_DPS_TOUCH = '''    def dps_touch(self):
         dps = self.main_dps_teammate()
         if dps is None or dps.char_name != 'char_hiyuki':
             return 'none'
@@ -280,7 +286,32 @@ def optimize_hiyuki_team(archive, filename, source):
         self.logger.info(f'suisui: dps touch done in {now - start:.1f}s '
                          f'(out {out_done - start:.2f}s, back {now - out_done:.2f}s)')
         return 'ok'
-''')
+'''
+
+
+def optimize_hiyuki_team(archive, filename, source):
+    if archive == 'Hiyuki_Lucilla_Verina_a38999_1.0.0.zip' and filename == 'Hiyuki.py':
+        source = replace(source, "SWITCH_TARGET_NAME = 'char_suisui'", "SWITCH_TARGET_NAME = 'char_verina'")
+        source = swap_method(source, 'switch_target', NAMED_SWITCH_TARGET)
+        return swap_method(source, 'direct_switch', HIYUKI_SWITCH.format(wave_wait=''))
+    if archive == '緋穗維_奉眠_1.0.1.zip':
+        return optimize_hiyuki_suisui_verina(filename, source)
+    if not archive.startswith('Hiyuki_Lucilla_Suisui_'):
+        return source
+    if archive in {'Hiyuki_Lucilla_Suisui_楽山_1.0.1.zip', 'Hiyuki_Lucilla_Suisui_楽山_1.1.1.zip'}:
+        if filename in {'Hiyuki.py', 'Suisui.py'}:
+            source = swap_method(source, 'switch_target', NAMED_SWITCH_TARGET)
+        if filename == 'Hiyuki.py':
+            has_wave_gate = archive.endswith('_1.1.1.zip')
+            method = HIYUKI_SWITCH.format(wave_wait=HIYUKI_WAIT_FOR_WAVE if has_wave_gate else '')
+            if has_wave_gate:
+                method += HIYUKI_WAVE_GATE
+            source = swap_method(source, 'direct_switch', method)
+        elif filename == 'Suisui.py':
+            source = replace(source, '        if not self.switch_to_index(target.index):\n',
+                             '        if not self.task.request_rotation_switch(self, target, self.DPS_TOUCH_OUT_TIMEOUT):\n')
+            source = swap_method(source, 'switch_to_index', '')
+            source = swap_method(source, 'dps_touch', SUISUI_DPS_TOUCH)
             start = source.index("            if self.dps_touch() == 'out' and airborne:\n")
             end = source.index('            self.send_echo_key()  # Q\n', start)
             source = source[:start] + '''            touch = self.dps_touch()
@@ -336,6 +367,44 @@ def optimize_hiyuki_team(archive, filename, source):
     return source
 
 
+def optimize_hiyuki_suisui_verina(filename, source):
+    if filename not in {'Hiyuki.py', 'Suisui.py', 'Verina.py'}:
+        return source
+    source = swap_method(source, 'switch_target', NAMED_SWITCH_TARGET)
+    if filename == 'Hiyuki.py':
+        source = swap_method(source, 'direct_switch',
+                             HIYUKI_SWITCH.format(wave_wait=HIYUKI_WAIT_FOR_WAVE) + HIYUKI_WAVE_GATE)
+        source = replace(source, 'self.switch_to_index(target.index, self.OPENER_SWITCH_TIMEOUT)',
+                         'self.task.request_rotation_switch(self, target, self.OPENER_SWITCH_TIMEOUT)')
+    else:
+        timeout = 'DPS_TOUCH_OUT_TIMEOUT' if filename == 'Suisui.py' else 'SWITCH_TIMEOUT'
+        old_call = 'self.switch_to_index(target.index)'
+        new_call = f'self.task.request_rotation_switch(self, target, self.{timeout})'
+        expected_calls = 2 if filename == 'Suisui.py' else 1
+        if source.count(old_call) != expected_calls:
+            raise ValueError(f'Unexpected switch call count in {filename}')
+        source = source.replace(old_call, new_call)
+        if filename == 'Suisui.py':
+            source = swap_method(source, 'dps_touch', SUISUI_DPS_TOUCH)
+            start = source.index("            if touch == 'out' and airborne:\n")
+            end = source.index('            self.send_echo_key()  # Q\n', start)
+            source = source[:start] + """            if touch == 'out' and airborne:
+                self.logger.info('suisui: still airborne, re-sending E and retrying the touch')
+                self.send_resonance_key()
+                self.sleep(self.E_LAND_TO_SWITCH, check_combat=False)
+                touch = self.dps_touch()
+            if touch == 'back':
+                return
+
+""" + source[end:]
+    if filename in {'Hiyuki.py', 'Suisui.py'}:
+        char = filename.removesuffix('.py').lower()
+        start = source.index(f"            self.logger.warning(f'{char}: switch to verina")
+        end = source.index('        self.handoff_to(target, False)', start)
+        source = source[:start] + '            self.task.abort_rotation()\n' + source[end:]
+    return swap_method(source, 'switch_to_index', '')
+
+
 NAMED_SWITCH_ARCHIVES = {
     'Jiyan_Mortefi_Verina_芝士奶酪_1.0.0.zip',
     'Lucy_Mornye_Rebecca_芝士奶酪_1.0.0.zip',
@@ -386,6 +455,126 @@ def optimize_named_switch(archive, source):
     method = replace(method, 'self.task.send_key(target.index + 1)',
                      'sent = self.task.send_key(target.index + 1) or sent')
     return swap_method(source, '_switch_to', method)
+
+
+def optimize_axis_handoffs(archive, source):
+    if archive in {'Buling_Phrolova_Verina_Desolatehao_1.2.0.zip', '弗卜维施法顺序v1.2.0.zip'}:
+        method, = [node for node in ast.walk(ast.parse(source))
+                   if isinstance(node, ast.FunctionDef) and node.name == '_axis_switch_to']
+        body = '    ' + ast.get_source_segment(source, method) + '\n'
+        start = body.index('        slot = target.index + 1\n')
+        end = body.index('            self.logger.warning(f\'dpv direct switch failed:', start)
+        body = body[:start] + '''        if target is source:
+            return self.task.request_rotation_switch(source, target, 2.0)
+        if not self.task.request_rotation_switch(source, target, 2.0):
+''' + body[end:]
+        return swap_method(source, '_axis_switch_to', body)
+    if archive == '心锁维矩阵2分4R_Spark_1.0.0.zip' and 'def _switch_to_slot(self, slot):' in source:
+        return swap_method(source, '_switch_to_slot', '''    def _switch_to_slot(self, slot):
+        if not 1 <= slot <= len(self.task.chars):
+            return False
+        target = self.task.chars[slot - 1]
+        self.has_intro = False
+        self.has_sub_dps_intro = False
+        self._liberation_available = self.liberation_available()
+        self.use_tool_box()
+        if not self.task.request_rotation_switch(self, target, self.SWITCH_TIMEOUT):
+            self.logger.warning(f'CatPaw 切换到 {slot} 号位超时，阶段计数保持不变。')
+            return False
+        now = time.time()
+        self.last_switch_time = now
+        for char in self.task.chars:
+            if char is not None:
+                char.is_current_char = char is target
+        target.last_switch_in_time = now
+        return True
+''')
+    if archive == 'Hsin_Jinhsi_Shorekeeper_阿瞎_1.0.21.zip' and 'def switch_to(self, name, intro=False' in source:
+        return swap_method(source, 'switch_to', '''    def switch_to(self, name, intro=False, mode=None, timeout=None):
+        target = self.find_char(name)
+        if target is None:
+            self._pending_switch = None
+            return False
+        timeout = self.SWITCH_TIMEOUT if timeout is None else timeout
+        self._pending_switch = (name, intro, mode)
+        if not self.task.request_rotation_switch(self, target, timeout, self.SWITCH_KEY_DOWN):
+            return False
+        self._pending_switch = None
+        if self is target:
+            return True
+        target.has_intro = intro
+        if hasattr(target, 'intro_pending'):
+            target.intro_pending = intro
+        if mode is not None and hasattr(target, '_entry_mode'):
+            target._entry_mode = mode
+        self.switch_out(con_full=intro)
+        target.is_current_char = True
+        target.last_switch_in_time = time.time()
+        return True
+''').replace('timeout=self.SWITCH_TIMEOUT_OPENER1, force_after_timeout=True)',
+             'timeout=self.SWITCH_TIMEOUT_OPENER1)')
+    if archive == 'Aemeath_Denia_Mornye_绯华永眠_1.0.0.zip' and 'def switch_to_aemeath(self):' in source:
+        return swap_method(source, 'switch_to_aemeath', '''    def switch_to_aemeath(self):
+        target = next((char for char in self.task.chars if char is not None
+                       and char.char_name == 'char_aemeath'), None)
+        if target is None:
+            return self.switch_next_char()
+        has_intro = self.is_con_full()
+        self.has_intro = False
+        self.has_sub_dps_intro = False
+        self._liberation_available = self.liberation_available()
+        self.use_tool_box()
+        if not self.task.request_rotation_switch(self, target, 3):
+            return False
+        now = time.time()
+        if has_intro:
+            if not hasattr(self.task, 'custom_data'):
+                self.task.custom_data = {}
+            self.task.custom_data['denia_outro_time'] = now
+        for char in self.task.chars:
+            if char is not None:
+                char.is_current_char = char is target
+        target.last_switch_in_time = now
+        return True
+''')
+    if archive == 'Cartethyia_Chisa_Ciaccona_rain-z_1.0.0.zip':
+        return swap_method(source, 'switch_to_slot', '''    def switch_to_slot(self, slot):
+        if not 1 <= slot <= len(self.task.chars):
+            return False
+        target = self.task.chars[slot - 1]
+        if not self.task.request_rotation_switch(self, target, self.SWITCH_TIMEOUT):
+            return False
+        self.switch_confirmed_at = time.time()
+        return True
+''')
+    if archive == 'Cartethyia_Chisa_Ciaccona_楽山_1.0.0.zip' and "def quick_switch(self, target, tag='切'):" in source:
+        return swap_method(source, 'quick_switch', '''    def quick_switch(self, target, tag='切'):
+        if target is None:
+            return False
+        start = time.perf_counter()
+        source = self.cur if self.cur is not None else self
+        if not self.task.request_rotation_switch(source, target, self.SWITCH_TIME_OUT):
+            self.macro_mark(f'{tag}>{target.name[:3]}FAIL')
+            return False
+        if source is not target:
+            self.handoff(source, target)
+        self.macro_mark(f'{tag}>{target.name[:3]}({time.perf_counter() - start:.2f}s)')
+        return True
+''')
+    if archive == '速刷4C_奉眠_1.0.1.zip' and 'def _switch_to(self, char_cls):' in source:
+        return swap_method(source, '_switch_to', '''    def _switch_to(self, char_cls):
+        target = self.task.has_char(char_cls)
+        if target is None or target is self:
+            return False
+        if not self.task.request_rotation_switch(self, target, self.SWITCH_TIMEOUT):
+            self.logger.info(f'Phrolova switch to {char_cls.__name__} failed')
+            return False
+        for char in self.task.chars:
+            if char is not None:
+                char.is_current_char = char is target
+        return True
+''')
+    return source
 
 
 def optimize_aemeath_team(archive, filename, source):

@@ -6,4 +6,5 @@ src/char/Hiyuki.py
 src/char/CharFactory.py
 src/char/CustomCharLoader.py
 src/gui/CharacterCodeTab.py
+src/combat/CombatCheck.py
 src/combat/InputPacing.py
