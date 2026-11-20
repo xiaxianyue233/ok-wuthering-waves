@@ -62,6 +62,33 @@ def optimize_switches(source):
     return source
 
 
+def optimize_index_switch(source):
+    signature = 'def switch_to_index(self, index):'
+    if signature not in source:
+        return source
+    methods = [node for node in ast.walk(ast.parse(source))
+               if isinstance(node, ast.FunctionDef) and node.name == 'switch_to_index']
+    lines = source.splitlines(keepends=True)
+    for method in sorted(methods, key=lambda node: node.lineno, reverse=True):
+        body = ast.get_source_segment(source, method)
+        if (not body.startswith(signature) or 'self.task.send_key(index + 1)' not in body
+                or 'self.settle_with_attack(self.SWITCH_SETTLE)' not in body):
+            continue
+        confirmed_at = ('        self.switch_confirmed_at = time.time()\n'
+                        if 'self.switch_confirmed_at = time.time()' in body else '')
+        replacement = '''    def switch_to_index(self, index):
+        if not 0 <= index < len(self.task.chars):
+            return False
+        target = self.task.chars[index]
+        if not self.task.request_rotation_switch(self, target, self.SWITCH_TIMEOUT):
+            return False
+''' + confirmed_at + '''        self.settle_with_attack(self.SWITCH_SETTLE)
+        return True
+'''
+        lines[method.lineno - 1:method.end_lineno] = [replacement]
+    return ''.join(lines)
+
+
 def optimize_script(archive, filename, source):
     original = source
     if 'def send_input_left(up):' in source and 'ctypes.windll.user32.SendInput(' in source:

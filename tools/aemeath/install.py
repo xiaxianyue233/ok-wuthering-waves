@@ -14,7 +14,7 @@ from urllib.parse import quote
 from urllib.request import Request, urlopen
 from zipfile import ZIP_DEFLATED, ZipFile
 
-from rotations import optimize_script, optimize_switches
+from rotations import optimize_index_switch, optimize_script, optimize_switches
 
 
 TOOLS = Path(__file__).resolve().parent
@@ -61,7 +61,7 @@ def patch_archive(name, content):
             continue
         original = data.decode('utf-8-sig').replace('\r\n', '\n')
         previous = optimize_script(name, filename, original)
-        patched = optimize_switches(previous)
+        patched = optimize_index_switch(optimize_switches(previous))
         if patched != original:
             compile(patched, filename, 'exec')
             edits[filename] = (original, previous, patched)
