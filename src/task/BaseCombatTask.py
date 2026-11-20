@@ -803,10 +803,15 @@ class BaseCombatTask(CombatCheck):
 
     def request_rotation_switch(self, source, target, time_out, down_time=0.04):
         """Send a direct switch for a team rotation and wait for a stable arrival."""
+        arrived, _ = self.try_rotation_switch(source, target, time_out, down_time)
+        return arrived
+
+    def try_rotation_switch(self, source, target, time_out, down_time=0.04):
+        """Return both stable arrival and whether a switch key was sent."""
         if (source is None or target is None
                 or safe_get(self.chars, source.index) is not source
                 or safe_get(self.chars, target.index) is not target):
-            return False
+            return False, False
         deadline = time.monotonic() + time_out
         next_attempt = time.monotonic()
         attempts = 0
@@ -816,14 +821,14 @@ class BaseCombatTask(CombatCheck):
             slot = self._combat_team_slot()
             if slot == previous_slot:
                 if slot == target.index:
-                    return target is source or sent
+                    return target is source or sent, sent
                 if slot == source.index and attempts < 3 and time.monotonic() >= next_attempt:
                     attempts += 1
                     sent = self.send_key(target.index + 1, down_time=down_time) or sent
                     next_attempt = time.monotonic() + switch_retry_interval()
             previous_slot = slot
             self.next_frame()
-        return False
+        return False, sent
 
     def switch_next_char(self, current_char, post_action=None, free_intro=False, target_low_con=False):
         """切换到下一个最优角色。

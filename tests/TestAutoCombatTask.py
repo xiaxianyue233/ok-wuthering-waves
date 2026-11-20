@@ -107,6 +107,18 @@ class TestAutoCombatTask(unittest.TestCase):
         self.task.send_key.assert_called_once_with(2, down_time=0.04)
         self.assertEqual(self.task.next_frame.call_count, 6)
 
+    def test_direct_switch_reports_key_sent_before_confirmation_timeout(self):
+        source = BaseChar(self.task, 0)
+        target = BaseChar(self.task, 1)
+        self.task.chars = [source, target, BaseChar(self.task, 2)]
+        self.task.send_key = Mock(return_value=True)
+        self.task.next_frame = Mock()
+
+        with patch('src.task.BaseCombatTask.time.monotonic', side_effect=[0, 0, 0, 0.98, 0.98, 0.99, 1.01]):
+            self.assertEqual(self.task.try_rotation_switch(source, target, 1), (False, True))
+
+        self.task.send_key.assert_called_once_with(2, down_time=0.04)
+
     def test_finds_imported_teammate_by_character_class(self):
         imported_linnai = type('Linnai', (BaseChar,), {})(self.task, 1)
         self.task.chars = [BaseChar(self.task, 0), imported_linnai, None]

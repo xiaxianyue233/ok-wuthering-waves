@@ -14,7 +14,8 @@ from urllib.parse import quote
 from urllib.request import Request, urlopen
 from zipfile import ZIP_DEFLATED, ZipFile
 
-from rotations import optimize_index_switch, optimize_script, optimize_switches
+from rotations import (optimize_hiyuki_team, optimize_index_switch, optimize_named_switch,
+                       optimize_script, optimize_switches)
 
 
 TOOLS = Path(__file__).resolve().parent
@@ -61,13 +62,14 @@ def patch_archive(name, content):
             continue
         original = data.decode('utf-8-sig').replace('\r\n', '\n')
         previous = optimize_script(name, filename, original)
-        patched = optimize_index_switch(optimize_switches(previous))
+        previous_switches = optimize_index_switch(optimize_switches(previous))
+        patched = optimize_named_switch(name, optimize_hiyuki_team(name, filename, previous_switches))
         if patched != original:
             compile(patched, filename, 'exec')
-            edits[filename] = (original, previous, patched)
+            edits[filename] = ({original, previous, previous_switches}, patched)
     if not edits:
         return content, edits
-    for filename, (_, _, patched) in edits.items():
+    for filename, (_, patched) in edits.items():
         files[filename] = patched.encode('utf-8')
     buffer = BytesIO()
     with ZipFile(buffer, 'w', compression=ZIP_DEFLATED) as output:
@@ -147,12 +149,12 @@ def prepare_workshop(working, source, app_upgrades):
                 item['sha256'] = sha256(patched).hexdigest()
                 item['size'] = len(patched)
                 item['sizeFormatted'] = f'{len(patched) / 1024:.1f} KB'
-                for filename, (original, previous, changed) in edits.items():
-                    patched_by_source[(filename, original)] = changed
-                    patched_by_source[(filename, previous)] = changed
-                    prior_patch = previous.replace("from src.combat.InputPacing import",
-                                                   "from ok.util.combat_pacing import")
-                    patched_by_source[(filename, prior_patch)] = changed
+                for filename, (previous_sources, changed) in edits.items():
+                    for previous in previous_sources:
+                        patched_by_source[(filename, previous)] = changed
+                        prior_patch = previous.replace("from src.combat.InputPacing import",
+                                                       "from ok.util.combat_pacing import")
+                        patched_by_source[(filename, prior_patch)] = changed
         preferred = max(team['codes'], key=lambda item: (int(item.get('timestamp') or 0), item['filename']))
         with ZipFile(BytesIO(upgrades[f'workshop_bundle/codes/{preferred["filename"]}'])) as archive:
             members = sorted((Path(item).stem for item in archive.namelist() if item.endswith('.py')), key=str.casefold)

@@ -89,6 +89,205 @@ def optimize_index_switch(source):
     return ''.join(lines)
 
 
+HIYUKI_SWITCH = '''    def direct_switch(self, assume_intro=False):
+        target = self.switch_target()
+        if target is None:
+            return False
+        has_intro = assume_intro or self.wait_con_full()
+{wave_wait}        if not self.task.request_rotation_switch(
+                self, target, self.LIB_ANIM_WAIT + self.LEAVE_SWITCH_TIMEOUT):
+            return False
+        self.handoff_to(target, has_intro)
+        return True
+'''
+
+HIYUKI_WAIT_FOR_WAVE = '''        if not self.wait_for_outro_target():
+            return False
+'''
+
+HIYUKI_WAVE_GATE = '''
+    def wait_for_outro_target(self):
+        # Only read enemy and send relock input while Hiyuki's team HUD is stable.
+        deadline = time.monotonic() + self.LIB_ANIM_WAIT + self.LEAVE_SWITCH_TIMEOUT
+        wave_deadline = None
+        next_lock = 0.0
+        missing = 0
+        previous_slot = None
+        while time.monotonic() < deadline:
+            self.task.next_frame()
+            slot = self.task._combat_team_slot()
+            if slot != self.index or slot != previous_slot:
+                previous_slot = slot
+                missing = 0
+                continue
+            if self.target_visible():
+                return True
+            missing += 1
+            if missing < self.TARGET_GONE_CONFIRM:
+                continue
+            now = time.monotonic()
+            if wave_deadline is None:
+                wave_deadline = now + self.WAVE_WAIT
+                deadline += self.WAVE_WAIT
+            if now >= wave_deadline:
+                return True
+            if now >= next_lock:
+                self.task.middle_click()
+                next_lock = now + self.WAVE_LOCK_INTERVAL
+        return False
+'''
+
+
+def optimize_hiyuki_team(archive, filename, source):
+    if not archive.startswith('Hiyuki_Lucilla_Suisui_'):
+        return source
+    if archive in {'Hiyuki_Lucilla_Suisui_楽山_1.0.1.zip', 'Hiyuki_Lucilla_Suisui_楽山_1.1.1.zip'}:
+        if filename in {'Hiyuki.py', 'Suisui.py'}:
+            source = swap_method(source, 'switch_target', '''    def switch_target(self):
+        return next((char for char in self.task.chars
+                     if char is not None and char is not self and char.char_name == self.SWITCH_TARGET_NAME), None)
+''')
+        if filename == 'Hiyuki.py':
+            has_wave_gate = archive.endswith('_1.1.1.zip')
+            method = HIYUKI_SWITCH.format(wave_wait=HIYUKI_WAIT_FOR_WAVE if has_wave_gate else '')
+            if has_wave_gate:
+                method += HIYUKI_WAVE_GATE
+            source = swap_method(source, 'direct_switch', method)
+        elif filename == 'Suisui.py':
+            source = replace(source, '        if not self.switch_to_index(target.index):\n',
+                             '        if not self.task.request_rotation_switch(self, target, self.DPS_TOUCH_OUT_TIMEOUT):\n')
+            source = swap_method(source, 'switch_to_index', '')
+            source = swap_method(source, 'dps_touch', '''    def dps_touch(self):
+        dps = self.main_dps_teammate()
+        if dps is None or dps.char_name != 'char_hiyuki':
+            return 'none'
+        start = time.monotonic()
+        arrived, sent = self.task.try_rotation_switch(self, dps, self.DPS_TOUCH_OUT_TIMEOUT)
+        if not arrived:
+            # A sent key can still land after the confirmation timeout.
+            if sent:
+                return 'back'
+            before = self.task._combat_team_slot()
+            self.task.next_frame()
+            if before == self.index == self.task._combat_team_slot():
+                return 'out'
+            return 'back'
+        out_done = time.monotonic()
+        if not self.task.request_rotation_switch(dps, self, self.DPS_TOUCH_BACK_TIMEOUT):
+            self.logger.warning('suisui: failed to switch back from dps, leave it to the framework')
+            return 'back'
+        now = time.monotonic()
+        self.logger.info(f'suisui: dps touch done in {now - start:.1f}s '
+                         f'(out {out_done - start:.2f}s, back {now - out_done:.2f}s)')
+        return 'ok'
+''')
+            start = source.index("            if self.dps_touch() == 'out' and airborne:\n")
+            end = source.index('            self.send_echo_key()  # Q\n', start)
+            source = source[:start] + '''            touch = self.dps_touch()
+            if touch == 'out' and airborne:
+                self.logger.info('suisui: still airborne, re-sending E and retrying the touch')
+                self.send_resonance_key()
+                self.sleep(self.E_LAND_TO_SWITCH, check_combat=False)
+                touch = self.dps_touch()
+            if touch == 'back':
+                return
+
+''' + source[end:]
+        elif filename == 'Lucilla.py' and archive.endswith('_1.1.1.zip'):
+            source = replace(source,
+                             '            self.charge_once(fire_r=self.task.use_liberation and self.e_count + 1 >= target)\n',
+                             '''            fire_r = (self.task.use_liberation and self.e_count + 1 >= target
+                      and self.task.get_cd('liberation', self.index) <= self.LIBERATION_CD_SKIP)
+            self.charge_once(fire_r=fire_r)
+''')
+            source = replace(source, '''        if not self.task.use_liberation:
+            return False
+''', '''        if not self.task.use_liberation or not self.liberation_available():
+            return False
+''')
+            source = replace(source, "            if w['off_at'] is None:\n                self.send_liberation_key()\n                sent += 1\n",
+                             """            if (w['off_at'] is None and self.task._combat_team_slot() == self.index
+                    and self.liberation_available()):
+                sent += bool(self.task.send_key(self.get_liberation_key(), down_time=0.04))
+""")
+            source = replace(source, '                fired_at = self.check_r_fired(w)[1]\n',
+                             '                if sent:\n                    fired_at = self.check_r_fired(w)[1]\n')
+            source = replace(source, '        last_tap = 0.0\n        # HUD', '        last_tap = 0.0\n        sent = False\n        # HUD')
+            source = replace(source, '                    and now - last_tap >= self.LIB_TAP_INTERVAL:\n                self.tap_key_quiet(key)\n',
+                             '''                    and now - last_tap >= max(0.16, self.LIB_TAP_INTERVAL) \\
+                    and self.task._combat_team_slot() == self.index and self.liberation_available():
+                sent = self.tap_key_quiet(key) or sent
+''')
+            source = replace(source, '            hud, fired_at = self.check_r_fired(w)\n',
+                             "            hud, fired_at = self.check_r_fired(w) if sent else (self.task.in_team()[0], None)\n")
+            source = replace(source, '        time.sleep(0.01)\n        interaction.send_key_up(vk)\n',
+                             '        time.sleep(0.04)\n        interaction.send_key_up(vk)\n')
+    elif archive.startswith('Hiyuki_Lucilla_Suisui_进入光明') and filename == 'Hiyuki.py':
+        source = swap_method(source, 'direct_switch', '''    def direct_switch(self, slot, assume_intro=False):
+        target = self.char_at_slot(slot)
+        if target is None or target is self or target.char_name != 'char_suisui':
+            return False
+        has_intro = assume_intro or self.wait_con_full()
+        if not self.task.request_rotation_switch(self, target, self.LIB_ANIM_WAIT + self.LEAVE_SWITCH_TIMEOUT):
+            return False
+        self.handoff_to(target, has_intro)
+        return True
+''')
+    return source
+
+
+NAMED_SWITCH_ARCHIVES = {
+    'Jiyan_Mortefi_Verina_芝士奶酪_1.0.0.zip',
+    'Lucy_Mornye_Rebecca_芝士奶酪_1.0.0.zip',
+    'Phoebe_Rover_Zani_芝士奶酪_1.1.1.zip',
+}
+
+
+def optimize_named_switch(archive, source):
+    if archive not in NAMED_SWITCH_ARCHIVES:
+        return source
+    node, = [node for node in ast.walk(ast.parse(source))
+             if isinstance(node, ast.FunctionDef) and node.name == '_switch_to']
+    method = '    ' + ast.get_source_segment(source, node) + '\n'
+    method = replace(method, '        if target is None:\n', '        if target is None or target is self:\n')
+    flag_start = method.index('        target.has_intro =')
+    flag_end = method.index('        start = time.time()', flag_start)
+    flags = method[flag_start:flag_end].rstrip()
+    method = method[:flag_start] + method[flag_end:]
+    loop = '        while time.time() - start < self.SWITCH_TIMEOUT:\n'
+    method = replace(method, loop, '        previous_slot = None\n        sent = False\n\n' + loop)
+    read_slot = '''            slot = self.task._combat_team_slot()
+            current_index = slot if slot == previous_slot else None
+            previous_slot = slot
+'''
+    if 'untrusted_hits' in method:
+        method = replace(method, '        untrusted_hits = 0\n', '')
+        method = replace(method, "        team_size = len([c for c in getattr(self.task, 'chars', []) if c is not None])\n", '')
+        start = method.index('            try:\n')
+        end = method.index('                self.task.in_liberation = False\n', start)
+        method = method[:start] + read_slot + '            if sent and current_index == target.index:\n' + method[end:]
+        method = replace(method, '            if in_team:\n', '            if current_index == self.index:\n')
+        method = replace(method, 'if now - last_send >= self.SWITCH_RETRY:',
+                         'if current_index == self.index and now - last_send >= max(0.42, self.SWITCH_RETRY):')
+        method = replace(method, ' trusted={trusted}', '')
+    else:
+        start = method.index('            self.check_combat()\n') + len('            self.check_combat()\n')
+        end = method.index('            if in_team and current_index == target.index:\n', start)
+        uses_diagnostics = 'last_in_team = in_team' in method[start:end]
+        method = method[:start] + read_slot + '            in_team = current_index is not None\n' + (
+            '            last_in_team = in_team\n            last_current_index = current_index\n\n'
+            if uses_diagnostics else '\n') + method[end:]
+        method = replace(method, '            if in_team and current_index == target.index:\n',
+                         '            if sent and current_index == target.index:\n')
+        method = replace(method, 'if now - last_send >= self.SWITCH_RETRY_INTERVAL:',
+                         'if now - last_send >= max(0.42, self.SWITCH_RETRY_INTERVAL):')
+    arrived = '            if sent and current_index == target.index:\n'
+    method = replace(method, arrived, arrived + '\n'.join('        ' + line for line in flags.splitlines()) + '\n')
+    method = replace(method, 'self.task.send_key(target.index + 1)',
+                     'sent = self.task.send_key(target.index + 1) or sent')
+    return swap_method(source, '_switch_to', method)
+
+
 def optimize_script(archive, filename, source):
     original = source
     if 'def send_input_left(up):' in source and 'ctypes.windll.user32.SendInput(' in source:
