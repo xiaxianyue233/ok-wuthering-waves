@@ -482,16 +482,20 @@ class BaseChar:
         self._echo_available = False
         self.task.send_key(self.get_echo_key(), interval=interval, down_time=down_time, after_sleep=after_sleep)
 
-    def heavy_click_forte(self, check_fun=None):
+    def heavy_click_forte(self, check_fun=None, time_out=2, release_timeout=0):
         """ 如果回路可用, 重击点击回路直到不可用
         """
         if check_fun is None:
             check_fun = self.is_forte_full
         if check_fun():
             self.task.mouse_down()
-            success = self.task.wait_until(lambda: not check_fun(), time_out=2)
-            self.task.mouse_up()
+            try:
+                success = self.task.wait_until(lambda: not check_fun(), time_out=time_out)
+            finally:
+                self.task.mouse_up()
             self.sleep(0.05)
+            if not success and release_timeout:
+                success = self.task.wait_until(lambda: not check_fun(), time_out=release_timeout)
             return success
 
     def send_liberation_key(self, after_sleep=0, interval=-1, down_time=0.01):
