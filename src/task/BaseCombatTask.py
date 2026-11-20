@@ -11,8 +11,7 @@ from ok import color_range_to_bound
 from ok import safe_get
 from src.combat.InputPacing import CombatInputPacing, switch_retry_interval
 from src import text_white_color
-from src.char import BaseChar
-from src.char.BaseChar import SwitchPriority, dot_color  # noqa
+from src.char.BaseChar import BaseChar, SwitchPriority, dot_color
 from src.char.CharFactory import apply_team_char_classes, get_char_by_pos
 from src.combat.CombatCheck import CombatCheck
 from src.task.BaseWWTask import isolate_white_text_to_black, binarize_for_matching
@@ -784,8 +783,47 @@ class BaseCombatTask(CombatCheck):
         switch_to.has_sub_dps_intro = has_intro and current_char.is_sub_dps
 
     def perform_current_char(self):
+        current = self.get_current_char()
+        slot = self._combat_team_slot()
+        if slot is None or current is None or slot != current.index:
+            # A manual switch or a missing number during a transition can leave the
+            # cached character behind. Skip input until the HUD agrees on the slot.
+            self.next_frame()
+            if slot is not None and slot == self._combat_team_slot():
+                self.load_chars()
+            return
         with self._rotation_pacing.active():
-            self.get_current_char().perform()
+            current.perform()
+
+    def _combat_team_slot(self):
+        visible, slot, count = self.in_team()
+        if visible and count == len(self.chars) and 0 <= slot < count:
+            return slot
+        return None
+
+    def request_rotation_switch(self, source, target, time_out, down_time=0.04):
+        """Send a direct switch for a team rotation and wait for a stable arrival."""
+        if (source is None or target is None
+                or safe_get(self.chars, source.index) is not source
+                or safe_get(self.chars, target.index) is not target):
+            return False
+        deadline = time.monotonic() + time_out
+        next_attempt = time.monotonic()
+        attempts = 0
+        sent = False
+        previous_slot = None
+        while time.monotonic() < deadline:
+            slot = self._combat_team_slot()
+            if slot == previous_slot:
+                if slot == target.index:
+                    return target is source or sent
+                if slot == source.index and attempts < 3 and time.monotonic() >= next_attempt:
+                    attempts += 1
+                    sent = self.send_key(target.index + 1, down_time=down_time) or sent
+                    next_attempt = time.monotonic() + switch_retry_interval()
+            previous_slot = slot
+            self.next_frame()
+        return False
 
     def switch_next_char(self, current_char, post_action=None, free_intro=False, target_low_con=False):
         """切换到下一个最优角色。
@@ -796,6 +834,10 @@ class BaseCombatTask(CombatCheck):
             free_intro (bool, optional): 是否强制认为拥有入场技 (通常在协奏值满时)。默认为 False。
             target_low_con (bool, optional): 是否优先切换到协奏值较低的角色。默认为 False。
         """
+        active_char = self.get_current_char()
+        if active_char is not None and active_char is not current_char:
+            logger.debug(f'Skip stale switch from {current_char}: {active_char} is already active')
+            return
         has_intro = free_intro
         current_con = 0
         self.update_lib_portrait_icon()
@@ -814,11 +856,9 @@ class BaseCombatTask(CombatCheck):
             logger.warning(f"{current_char} can't find next char to switch to, performing too fast add a normal attack")
             current_char.continues_normal_attack(0.2)
             return
-        self._apply_intro_flags(current_char, switch_to, has_intro)
         logger.info(
             f'switch_next_char {current_char}({current_char.char_type}) -> {switch_to}({switch_to.char_type}) '
-            f'has_intro {switch_to.has_intro} has_sub_dps_intro {switch_to.has_sub_dps_intro} '
-            f'current_con {current_con}')
+            f'has_intro {has_intro} current_con {current_con}')
         # if self.debug:
         #     self.screenshot(f'switch_next_char_{current_con}')
         from src.char.ShoreKeeper import ShoreKeeper
@@ -826,11 +866,15 @@ class BaseCombatTask(CombatCheck):
         deadline = start + self.switch_char_time_out
         next_attempt = start
         attempts = 0
+        previous_slot = None
         while True:
-            in_team, current_index, _ = self.in_team()
+            current_index = self._combat_team_slot()
+            confirmed_slot = current_index if current_index == previous_slot else None
+            previous_slot = current_index
             now = time.monotonic()
-            if in_team and current_index == switch_to.index:
+            if attempts and confirmed_slot == switch_to.index:
                 self.in_liberation = False
+                self._apply_intro_flags(current_char, switch_to, has_intro)
                 if not has_intro:
                     current_char.f_break(check_f_on_switch=True)
                 current_char.switch_out(con_full=has_intro)
@@ -844,7 +888,7 @@ class BaseCombatTask(CombatCheck):
             if now >= deadline:
                 self.raise_not_in_combat(f'switch not confirmed after {attempts} attempts: {current_char} -> {switch_to}')
             # An intro can hide the HUD. Wait for a visible current role before sending another key.
-            if in_team and current_index == current_char.index:
+            if confirmed_slot == current_char.index:
                 if not (isinstance(switch_to, ShoreKeeper) and has_intro):
                     self.check_combat()
                 if attempts == 0:
@@ -855,7 +899,6 @@ class BaseCombatTask(CombatCheck):
                         if not switch_to or switch_to == current_char:
                             current_char.continues_normal_attack(0.2)
                             return
-                    self._apply_intro_flags(current_char, switch_to, has_intro)
                 if attempts < 3 and now >= next_attempt and not switch_to.wait_switch():
                     if attempts == 0 and has_intro:
                         current_char.f_break(check_f_on_switch=True)
@@ -1018,7 +1061,8 @@ class BaseCombatTask(CombatCheck):
 
     def has_char(self, char_cls):
         for char in self.chars:
-            if isinstance(char, char_cls):
+            # Imported rotations can define the same character without subclassing its built-in code.
+            if isinstance(char, char_cls) or (char and char.name == char_cls.__name__):
                 return char
 
     def load_chars(self):
@@ -1029,19 +1073,26 @@ class BaseCombatTask(CombatCheck):
             return
         previous_char_identity = self._char_identity(self.chars)
         # self.log_info('load chars')
-        self.chars[0] = get_char_by_pos(self, self.get_box_by_name('box_char_1'), 0, safe_get(self.chars, 0))
-        self.chars[1] = get_char_by_pos(self, self.get_box_by_name('box_char_2'), 1, safe_get(self.chars, 1))
-
-        if count == 3:
-            new_char = get_char_by_pos(self, self.get_box_by_name('box_char_3'), 2, safe_get(self.chars, 2))
-            if len(self.chars) == 2:
-                self.chars.append(new_char)
-            else:
-                self.chars[2] = new_char
-        else:
-            if len(self.chars) == 3:
-                self.chars = self.chars[:2]
-                logger.info(f'team size changed to 2')
+        boxes = [self.get_box_by_name(f'box_char_{index + 1}') for index in range(count)]
+        chars = [get_char_by_pos(self, box, index, safe_get(self.chars, index)) for index, box in enumerate(boxes)]
+        uncertain = [char.index for char in chars if char.confidence < 0.88]
+        if uncertain and any(char.confidence for char in chars):
+            self.next_frame()
+            if self.in_team() != (in_team, current_index, count):
+                return
+            for index in uncertain:
+                previous = chars[index]
+                observed = get_char_by_pos(self, boxes[index], index, None)
+                if observed.char_name == previous.char_name or (not previous.confidence and observed.confidence >= 0.88):
+                    chars[index] = observed
+                else:
+                    chars[index] = BaseChar(self, index, char_name='unknown', confidence=0)
+        names = [char.char_name for char in chars if char.confidence]
+        self.chars = [
+            BaseChar(self, char.index, char_name='unknown', confidence=0)
+            if names.count(char.char_name) > 1 else char
+            for char in chars
+        ]
 
         apply_team_char_classes(self, self.chars)
 

@@ -1598,17 +1598,20 @@ class TestChar(TaskTestCase):
         actions = []
         combat.sent_keys = []
         combat.in_liberation = False
+        combat.switch_char_time_out = 1
         combat.update_lib_portrait_icon = lambda: None
         combat.check_combat = lambda: None
         combat.log_debug = lambda *args, **kwargs: None
         combat.click = lambda: None
         combat.sleep = lambda *args, **kwargs: None
+        combat.next_frame = lambda: None
         combat.add_freeze_duration = lambda *args, **kwargs: None
         current.f_break = lambda **kwargs: actions.append('f_break')
 
         def send_key(key):
             actions.append('switch_key')
             combat.sent_keys.append(key)
+            return True
 
         combat.send_key = send_key
         combat.in_team = lambda: (True, combat.sent_keys[-1] - 1 if combat.sent_keys else current.index, 3)
@@ -1643,11 +1646,13 @@ class TestChar(TaskTestCase):
         blocked = IntroBlockedChar(task, 1, char_type=CharType.HEALER)
         combat.chars = [current, blocked]
         combat.sent_keys = []
+        combat.switch_char_time_out = 1
         combat.update_lib_portrait_icon = lambda: None
         combat.check_combat = lambda: None
         combat.in_team = lambda: (True, current.index, 2)
         combat.send_key = lambda key: combat.sent_keys.append(key)
         combat.sleep = lambda *args, **kwargs: None
+        combat.next_frame = lambda: None
         current.f_break = lambda **kwargs: None
         current.continues_normal_attack = lambda *args, **kwargs: None
 
@@ -1677,11 +1682,13 @@ class TestChar(TaskTestCase):
         switched = []
         f_break_time = []
         combat.in_liberation = False
+        combat.switch_char_time_out = 1
         combat.update_lib_portrait_icon = lambda: None
         combat.check_combat = lambda: None
         combat.log_debug = lambda *args, **kwargs: None
         combat.click = lambda: None
         combat.sleep = lambda *args, **kwargs: None
+        combat.next_frame = lambda: None
 
         def f_break(**kwargs):
             actions.append('f_break')
@@ -1690,6 +1697,7 @@ class TestChar(TaskTestCase):
         def send_key(key):
             actions.append('switch_key')
             switched.append(key)
+            return True
 
         current.f_break = f_break
         combat.send_key = send_key

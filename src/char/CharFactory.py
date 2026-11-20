@@ -188,8 +188,8 @@ def _apply_char_config(task, char, info):
 def _find_registered_char(task, box, info):
     template_names = info['template_names']
     if len(template_names) == 1:
-        return task.find_one(template_names[0], box=box, threshold=0.6)
-    return task.find_best_match_in_box(box, template_names, threshold=0.6)
+        return task.find_one(template_names[0], box=box, threshold=0.88)
+    return task.find_best_match_in_box(box, template_names, threshold=0.88)
 
 
 def get_char_by_pos(task, box, index, old_char):
@@ -209,6 +209,7 @@ def get_char_by_pos(task, box, index, old_char):
                                                     char_type=_get_char_type(task, info),
                                                     buff_time=_get_buff_time(task, info)), info)
             _apply_char_config(task, old_char, info)
+            old_char.confidence = char.confidence
             return old_char
     if not char:
         char = task.find_best_match_in_box(box, char_names, threshold=0.6)
@@ -222,11 +223,9 @@ def get_char_by_pos(task, box, index, old_char):
                                                 char_type=_get_char_type(task, info),
                                                 buff_time=_get_buff_time(task, info)), info)
     task.log_info(task.tr('could not find char {index} {info} {highest_confidence}').format(index=index, info=info, highest_confidence=highest_confidence))
-    if old_char:
-        return old_char
     if task.debug:
         task.screenshot(f'could not find char {index}')
-    return BaseChar(task, index, char_name=name)
+    return BaseChar(task, index, char_name=name, confidence=0)
 
 
 def apply_team_char_classes(task, chars):

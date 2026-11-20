@@ -14,7 +14,7 @@ from urllib.parse import quote
 from urllib.request import Request, urlopen
 from zipfile import ZIP_DEFLATED, ZipFile
 
-from rotations import optimize_script
+from rotations import optimize_script, optimize_switches
 
 
 TOOLS = Path(__file__).resolve().parent
@@ -60,12 +60,14 @@ def patch_archive(name, content):
         if not filename.endswith('.py'):
             continue
         original = data.decode('utf-8-sig').replace('\r\n', '\n')
-        patched = optimize_script(name, filename, original)
+        previous = optimize_script(name, filename, original)
+        patched = optimize_switches(previous)
         if patched != original:
-            edits[filename] = (original, patched)
+            compile(patched, filename, 'exec')
+            edits[filename] = (original, previous, patched)
     if not edits:
         return content, edits
-    for filename, (_, patched) in edits.items():
+    for filename, (_, _, patched) in edits.items():
         files[filename] = patched.encode('utf-8')
     buffer = BytesIO()
     with ZipFile(buffer, 'w', compression=ZIP_DEFLATED) as output:
@@ -142,12 +144,15 @@ def prepare_workshop(working, source, app_upgrades):
             upgrades[rel] = patched
             if edits:
                 optimized += 1
-                for filename, (original, changed) in edits.items():
+                item['sha256'] = sha256(patched).hexdigest()
+                item['size'] = len(patched)
+                item['sizeFormatted'] = f'{len(patched) / 1024:.1f} KB'
+                for filename, (original, previous, changed) in edits.items():
                     patched_by_source[(filename, original)] = changed
-                    prior_patch = changed.replace("from src.combat.InputPacing import",
-                                                  "from ok.util.combat_pacing import")
-                    if prior_patch != changed:
-                        patched_by_source[(filename, prior_patch)] = changed
+                    patched_by_source[(filename, previous)] = changed
+                    prior_patch = previous.replace("from src.combat.InputPacing import",
+                                                   "from ok.util.combat_pacing import")
+                    patched_by_source[(filename, prior_patch)] = changed
         preferred = max(team['codes'], key=lambda item: (int(item.get('timestamp') or 0), item['filename']))
         with ZipFile(BytesIO(upgrades[f'workshop_bundle/codes/{preferred["filename"]}'])) as archive:
             members = sorted((Path(item).stem for item in archive.namelist() if item.endswith('.py')), key=str.casefold)
@@ -163,7 +168,7 @@ def prepare_workshop(working, source, app_upgrades):
                 builtin_path = f'src/char/{member}.py'
                 upgrades[f'{prefix}/{member}.py'] = app_upgrades.get(builtin_path) or (working / builtin_path).read_bytes()
                 upgrades[f'{prefix}/{member}.import.py'] = archive.read(f'{member}.py')
-    assert optimized == 20
+    print(f'Prepared {optimized} adapted workshop archives.')
     # Update pre-imported or active copies only when their source exactly matches a snapshot version.
     if local_teams.is_dir():
         for folder in local_teams.iterdir():
@@ -174,7 +179,34 @@ def prepare_workshop(working, source, app_upgrades):
                 updated = patched_by_source.get((filename, path.read_text(encoding='utf-8-sig')))
                 if updated is not None:
                     upgrades[path.relative_to(working).as_posix()] = updated.encode('utf-8')
+    add_handoff_archives(catalog, upgrades)
     return upgrades
+
+
+def add_handoff_archives(catalog, upgrades):
+    hashes = load_json(TOOLS / 'workshop-additions.json')
+    teams = {team['team']: team for team in catalog['teams']}
+    for filename, expected_hash in hashes.items():
+        archive_file = TOOLS / filename
+        data = archive_file.read_bytes()
+        if sha256(data).hexdigest() != expected_hash:
+            raise ValueError(f'Workshop file SHA-256 mismatch: {filename}')
+        with ZipFile(BytesIO(data)) as archive:
+            manifest = json.loads(archive.read('team.json'))
+        team = teams[manifest['team']]
+        team['codes'].append({
+            **manifest,
+            'filename': filename,
+            'sha256': expected_hash,
+            'members': team['members'],
+            'size': len(data),
+            'sizeFormatted': f'{len(data) / 1024:.1f} KB',
+            'timestamp': max(int(code.get('timestamp') or 0) for code in team['codes']) + 1,
+        })
+        team['totalCodes'] = len(team['codes'])
+        catalog['totalCodes'] += 1
+        upgrades[f'workshop_bundle/codes/{filename}'] = data
+    upgrades['workshop_bundle/teams.json'] = json.dumps(catalog, ensure_ascii=False, indent=2).encode('utf-8')
 
 
 def install_files(working, upgrades):

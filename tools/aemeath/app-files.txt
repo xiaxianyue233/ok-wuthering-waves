@@ -1,4 +1,5 @@
 src/task/BaseCombatTask.py
+src/task/BaseWWTask.py
 src/task/AutoCombatTask.py
 src/char/BaseChar.py
 src/char/CharFactory.py

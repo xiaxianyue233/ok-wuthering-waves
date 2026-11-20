@@ -4,6 +4,7 @@ from unittest.mock import Mock, patch
 from ok import TaskDisabledException
 from src.char.BaseChar import BaseChar
 from src.char.CharFactory import get_char_by_pos
+from src.char.Linnai import Linnai
 from src.scene.WWScene import WWScene
 from src.task.AutoCombatTask import AutoCombatTask
 
@@ -19,6 +20,7 @@ class TestAutoCombatTask(unittest.TestCase):
         self.task.char_config = {}
         self.task.warm_up_char_features = Mock()
         self.task.in_team_and_world = Mock(return_value=True)
+        self.task.in_team = Mock(return_value=(True, 0, 3))
         self.task.in_world = Mock(return_value=True)
         self.task.switch_healer = Mock()
         self.task.combat_end = Mock()
@@ -72,6 +74,95 @@ class TestAutoCombatTask(unittest.TestCase):
         old_char.perform.assert_not_called()
         self.task.combat_end.assert_not_called()
         self.task.switch_healer.assert_not_called()
+
+    def test_waits_for_stable_hud_before_reloading_active_character(self):
+        old_char = self.seed_combat()
+        self.task.load_chars = Mock()
+        self.task.in_team.side_effect = [(True, 1, 3), (True, 0, 3)]
+
+        self.task.perform_current_char()
+
+        old_char.perform.assert_not_called()
+        self.task.load_chars.assert_not_called()
+        self.task.in_team.side_effect = [(True, 1, 3), (True, 1, 3)]
+
+        self.task.perform_current_char()
+
+        old_char.perform.assert_not_called()
+        self.task.load_chars.assert_called_once_with()
+
+    def test_direct_switch_ignores_partial_hud_and_waits_for_stable_target(self):
+        source = BaseChar(self.task, 0)
+        target = BaseChar(self.task, 1)
+        self.task.chars = [source, target, BaseChar(self.task, 2)]
+        self.task.in_team.side_effect = [
+            (True, 0, 2), (True, 0, 3), (True, 0, 3), (True, 1, 3),
+            (False, -1, 1), (True, 1, 3), (True, 1, 3),
+        ]
+        self.task.send_key = Mock(return_value=True)
+        self.task.next_frame = Mock()
+
+        self.assertTrue(self.task.request_rotation_switch(source, target, 1))
+
+        self.task.send_key.assert_called_once_with(2, down_time=0.04)
+        self.assertEqual(self.task.next_frame.call_count, 6)
+
+    def test_finds_imported_teammate_by_character_class(self):
+        imported_linnai = type('Linnai', (BaseChar,), {})(self.task, 1)
+        self.task.chars = [BaseChar(self.task, 0), imported_linnai, None]
+
+        self.assertIs(self.task.has_char(Linnai), imported_linnai)
+
+    def test_conflicting_portrait_falls_back_to_generic_character(self):
+        self.task.load_hotkey = Mock()
+        self.task.get_box_by_name = Mock()
+        self.task.next_frame = Mock()
+        first = BaseChar(self.task, 0, char_name='first_match', confidence=0.75)
+        second = BaseChar(self.task, 0, char_name='different_match', confidence=0.8)
+        teammate = BaseChar(self.task, 1, char_name='teammate', confidence=0.95)
+        other = BaseChar(self.task, 2, char_name='other', confidence=0.95)
+        with patch('src.task.BaseCombatTask.get_char_by_pos', side_effect=[first, teammate, other, second]):
+            self.assertTrue(self.task.load_chars())
+
+        active = self.task.get_current_char()
+        self.assertIs(type(active), BaseChar)
+        self.assertEqual((active.char_name, active.confidence), ('unknown', 0))
+
+    def test_rereads_a_briefly_obscured_portrait_in_a_visible_team(self):
+        self.task.load_hotkey = Mock()
+        self.task.get_box_by_name = Mock()
+        self.task.next_frame = Mock()
+        hidden = BaseChar(self.task, 0, char_name='unknown', confidence=0)
+        recovered = BaseChar(self.task, 0, char_name='recovered', confidence=0.95)
+        teammate = BaseChar(self.task, 1, char_name='teammate', confidence=0.95)
+        other = BaseChar(self.task, 2, char_name='other', confidence=0.95)
+        with patch('src.task.BaseCombatTask.get_char_by_pos', side_effect=[hidden, teammate, other, recovered]):
+            self.assertTrue(self.task.load_chars())
+
+        self.assertIs(self.task.get_current_char(), recovered)
+
+    def test_direct_switch_does_not_claim_intro_for_an_already_active_target(self):
+        source = BaseChar(self.task, 0)
+        target = BaseChar(self.task, 1)
+        self.task.chars = [source, target]
+        self.task.in_team.return_value = (True, 1, 2)
+        self.task.send_key = Mock()
+        self.task.next_frame = Mock()
+
+        self.assertFalse(self.task.request_rotation_switch(source, target, 1))
+        self.assertTrue(self.task.request_rotation_switch(target, target, 1))
+        self.task.send_key.assert_not_called()
+
+    def test_ignores_a_second_switch_requested_by_the_previous_character(self):
+        previous = BaseChar(self.task, 0)
+        active = BaseChar(self.task, 1)
+        active.is_current_char = True
+        self.task.chars = [previous, active]
+        self.task.update_lib_portrait_icon = Mock()
+
+        self.task.switch_next_char(previous)
+
+        self.task.update_lib_portrait_icon.assert_not_called()
 
     def test_disable_between_runs_invalidates_chars_before_reentry(self):
         old_char = self.seed_combat()

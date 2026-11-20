@@ -978,6 +978,8 @@ class BaseWWTask(BaseTask):
             else:
                 exist_count += 1
         if exist_count == 2 or exist_count == 1:
+            if exist_count == 1 and c3 is not None:
+                return False, -1, 0
             self.logged_in = True
             return True, current, exist_count + 1
         else:

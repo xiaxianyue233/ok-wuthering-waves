@@ -15,6 +15,53 @@ def swap_method(source, name, replacement):
     return ''.join(lines)
 
 
+QUICK_SWITCH = '''    def quick_switch(self, target, click_during=False, time_out=None, read_con=False, assume_con=False):
+        if target is None:
+            return False
+        source = self.cur if self.cur is not None else self
+        time_out = self.SWITCH_TIME_OUT if time_out is None else time_out
+        start = time.time()
+        self.switch_press_at = start
+        con_full = assume_con or (read_con and self.task.get_current_con() >= 1)
+        if not self.task.request_rotation_switch(source, target, time_out, self.SWITCH_KEY_DOWN_TIME):
+            self.macro_mark(f'>{target.name[:3]}FAIL')
+            return False
+        self.hud_seen_at = time.time()
+        if target is not source:
+            self.handoff(source, target, con_full)
+        self.macro_mark(f'>{target.name[:3]}{"^" if con_full else ""}({time.time() - start:.2f})')
+        return True
+'''
+
+
+def optimize_switches(source):
+    direct_switch_signature = 'def quick_switch(self, target, click_during=False, time_out=None, read_con=False, assume_con=False):'
+    if direct_switch_signature in source and 'def handoff(self, from_char, to_char, con_full):' in source:
+        source = swap_method(source, 'quick_switch', QUICK_SWITCH)
+        if 'def macro_switch(self, target, hold, gap, tag, required=True):' in source:
+            start = source.index('    def macro_switch(')
+            prefix, rest = source[:start], source[start:]
+            end = rest.index('        cost = time.time() - entry\n')
+            begin = rest.index('        if target is self.cur:')
+            replacement = '''        if target is None:
+            if required:
+                self.need(False, f'{tag}: switch target not recognized')
+            return False
+        source = self.cur if self.cur is not None else self
+        entry = time.time()
+        self.switch_press_at = entry
+        soft = entry + hold + gap
+        arrived = self.task.request_rotation_switch(source, target, hold + gap + self.SWITCH_EXTRA, hold)
+        if arrived:
+            self.hud_seen_at = time.time()
+            if target is source:
+                self.wait_until_time(soft)
+                return True
+'''
+            source = prefix + rest[:begin] + replacement + rest[end:]
+    return source
+
+
 def optimize_script(archive, filename, source):
     original = source
     if 'def send_input_left(up):' in source and 'ctypes.windll.user32.SendInput(' in source:
@@ -107,6 +154,55 @@ def optimize_script(archive, filename, source):
             if judge.con_both(self, need=1):
                 self.current_con = 1
         return self.switch_next_char()
+''')
+    if archive == 'Aemeath_Lynae_Mornye_楽山_3.1.0.zip' and filename == 'Linnai.py':
+        source = swap_method(source, 'send_intro_e', '''    def send_intro_e(self):
+        deadline = time.monotonic() + self.INTRO_E_CAP
+        next_press = 0.0
+        presses = 0
+        while time.monotonic() < deadline:
+            self.task.next_frame()
+            if self.task._combat_team_slot() != self.index:
+                continue
+            cd = self.task.get_cd('resonance')
+            if self.INTRO_E_CD[0] <= cd <= self.INTRO_E_CD[1]:
+                self.logger.info(f'linnai intro E confirmed after {presses} presses, cd {cd:.1f}')
+                return True
+            if presses < 4 and time.monotonic() >= next_press and self.resonance_available():
+                self.send_resonance_key()
+                presses += 1
+                next_press = time.monotonic() + 0.18
+        return False
+''')
+        source = replace(source, '''            self.task.wait_until(self.is_mouse_forte_full, post_action=self.click, time_out=2)
+            self.task.mouse_down()
+            if self.task.wait_until(lambda: not self.is_mouse_forte_full(), time_out=5):
+                self.task.mouse_up()
+''', '''            charged = False
+            if self.task.wait_until(self.is_mouse_forte_full, post_action=self.click, time_out=2):
+                self.task.mouse_down()
+                try:
+                    charged = self.task.wait_until(lambda: not self.is_mouse_forte_full(), time_out=5)
+                finally:
+                    self.task.mouse_up()
+            if charged:
+''')
+        source = replace(source, '''            else:
+                self.task.mouse_up()
+            self.fill_con_before_switch()
+''', '''            self.fill_con_before_switch()
+''')
+    if archive == 'Aemeath_Lynae_Mornye_楽山_3.1.0.zip' and filename == 'Mornye.py':
+        source = replace(source, '''        self.task.mouse_down()
+        self.sleep(2)
+        if not r_cast and self.liberation_available():
+            self.task.mouse_up()
+''', '''        self.task.mouse_down()
+        try:
+            self.sleep(2)
+        finally:
+            self.task.mouse_up()
+        if not r_cast and self.liberation_available():
 ''')
     if source != original:
         compile(source, filename, 'exec')
