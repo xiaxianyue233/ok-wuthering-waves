@@ -124,6 +124,7 @@ class TestFarmEchoDeathReentry(unittest.TestCase):
 
     def make_task(self, deaths, teleport_enabled=True, repeat=2):
         task = FarmEchoTask.__new__(FarmEchoTask)
+        task.tr = str
         task.config = {'Repeat Farm Count': repeat}
         task.combat_wait_time = 0
         task.bypass_end_wait = True
@@ -216,6 +217,7 @@ class TestDomainHealPoint(unittest.TestCase):
 
     def test_heal_point_set_only_after_recovery(self):
         task = DomainTask.__new__(DomainTask)
+        task.tr = str
         task.stamina_once = 40
         task.realm_entry_at_heal_point = True  # 上一次运行的残留
         task.open_F2_book_and_get_stamina = lambda: (120, 0, 120)
