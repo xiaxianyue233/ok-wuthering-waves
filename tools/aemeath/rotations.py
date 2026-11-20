@@ -91,12 +91,27 @@ ATTACK_QUICK_SWITCH = '''    def quick_switch(self, target, click=False, click_d
 
 
 def optimize_attack_switch(source):
-    signature = ('def quick_switch(self, target, click=False, click_during=None, settle=None, time_out=None,\n'
-                 '                     read_con=False, assume_con=False, click_interval=None,\n'
-                 '                     click_first=False):')
-    if signature not in source or 'untrusted_hits >= self.UNTRUSTED_CONFIRM' not in source:
+    if 'untrusted_hits >= self.UNTRUSTED_CONFIRM' not in source:
         return source
-    source = swap_method(source, 'quick_switch', ATTACK_QUICK_SWITCH)
+    method = ATTACK_QUICK_SWITCH
+    if 'def quick_switch(self, target, click_during=None, settle=None, time_out=None,' in source:
+        if source.count('self._await_switch(') != 1 or 'def _await_switch(' not in source:
+            return source
+        method = replace(method, 'target, click=False, click_during', 'target, click_during')
+        method = replace(method, 'click_first=False', 'click_first=0')
+        method = replace(method, '''                if click:
+                    self.click()
+                    self.macro_mark(f'{target.name[:3]}A')
+''', '')
+        method = method.rsplit('        return False\n', 1)[0] + '''        if previous_slot is not None and previous_slot == self.task._combat_team_slot():
+            self.cur = self.task.chars[previous_slot]
+        return False
+'''
+        source = swap_method(source, '_await_switch', '')
+    elif ('def quick_switch(self, target, click=False, click_during=None, settle=None, time_out=None,' not in source
+          or '                     click_first=False):' not in source):
+        return source
+    source = swap_method(source, 'quick_switch', method)
     # A fire-and-forget call would otherwise continue the rotation on the outgoing character.
     calls = [node for node in ast.walk(ast.parse(source)) if isinstance(node, ast.Expr)
              and isinstance(node.value, ast.Call) and isinstance(node.value.func, ast.Attribute)
@@ -371,6 +386,339 @@ def optimize_named_switch(archive, source):
     method = replace(method, 'self.task.send_key(target.index + 1)',
                      'sent = self.task.send_key(target.index + 1) or sent')
     return swap_method(source, '_switch_to', method)
+
+
+def optimize_aemeath_team(archive, filename, source):
+    if archive != 'Aemeath_Lynae_Mornye_楽山_3.1.0.zip':
+        return source
+    if filename == 'Aemeath.py':
+        source = replace(source, '''            if ready():
+                return True
+            if normal_attack:
+                self.click()
+''', '''            if self.task._combat_team_slot() == self.index:
+                if ready():
+                    return True
+                if normal_attack:
+                    self.click()
+''')
+        source = replace(source, '''        if not self.task.use_liberation or not self._wait_cycle_skill(
+                lambda: self.enhance_e_available() and self.liberation_available(), 2.5, normal_attack=True):
+            self.logger.debug('25s rotation: opening skills unavailable, rotating out')
+            return self.switch_next_char()
+''', '''        if not self.task.use_liberation:
+            return self.switch_next_char()
+        self.record_intro_liberation()
+        if not self._wait_cycle_skill(self.liberation_available, 2.5, normal_attack=True):
+            self.logger.info('25s rotation: R1 unavailable, applying available enhanced skill before handoff')
+            if self.task._combat_team_slot() == self.index and self.enhance_e_available():
+                self.click_resonance(has_animation=True, time_out=1.2)
+            return self.switch_next_char()
+''')
+        source = replace(source, '''        if not self.click_liberation(wait_if_cd_ready=0, input_timeout=1.2):
+            return self.switch_next_char()
+        self.f_break()
+''', '''        started_in_lib2 = self.lib2_available()
+        if not self.click_liberation(wait_if_cd_ready=0, input_timeout=1.2):
+            self.logger.info('25s rotation: opening liberation unconfirmed')
+            return self.switch_next_char()
+        self.logger.info(f'25s rotation: {"R2" if started_in_lib2 else "R1"} confirmed')
+        self.record_liberation(started_in_lib2)
+        self.f_break()
+''')
+        source = replace(source, '''        if not self._wait_cycle_skill(self.enhance_e_available, 2.0, normal_attack=True):
+            return self.switch_next_char()
+        self.click_resonance(has_animation=True, time_out=1.5)
+        self.handle_heavy()
+        if not self._wait_cycle_skill(self.liberation_available, 1.5):
+            return self.switch_next_char()
+        if not self.click_liberation(wait_if_cd_ready=0, input_timeout=1.2):
+            return self.switch_next_char()
+''', '''        if not started_in_lib2:
+            enhanced = self._wait_cycle_skill(self.enhance_e_available, 2.0, normal_attack=True)
+            if enhanced:
+                enhanced = self.click_resonance(has_animation=True, time_out=1.5)[0]
+            heavy_ready = self._wait_cycle_skill(self.has_long_action, 1.0, normal_attack=True)
+            heavy_confirmed = heavy_ready and self.handle_heavy()
+            lib2_ready = self._wait_cycle_skill(
+                lambda: self.lib2_available() and self.liberation_available(), 2.4, normal_attack=True)
+            if lib2_ready and self.click_liberation(wait_if_cd_ready=0, input_timeout=1.2):
+                self.record_liberation(True)
+                self.logger.info('25s rotation: R2 confirmed')
+            else:
+                self.logger.info(f'25s rotation: R2 unavailable (enhanced E={bool(enhanced)}, '
+                                 f'heavy={bool(heavy_confirmed)}, ready={bool(lib2_ready)})')
+''')
+        source = replace(source, '''        ret = self.task.wait_until(lambda: not self.has_long_action(), time_out=1.2)
+        self.task.mouse_up()
+''', '''        try:
+            ret = self.task.wait_until(lambda: not self.has_long_action(), time_out=1.2)
+        finally:
+            self.task.mouse_up()
+''')
+    elif filename == 'Linnai.py':
+        source = replace(source, '    def send_intro_e(self):\n', '''    def try_cycle_liberation(self):
+        if (self.task._combat_team_slot() != self.index or not self.liberation_available()
+                or self.task.get_cd('liberation', self.index) > 0.2):
+            return False
+        return self.click_liberation(wait_if_cd_ready=0, input_timeout=1.0, click_f=False)
+
+    def send_intro_e(self):
+''')
+        start = source.index('    def perform_25s_cycle(self):')
+        end = source.index('    def try_cycle_liberation(self):', start)
+        segment = source[start:end].replace('self.click_liberation()', 'self.try_cycle_liberation()')
+        source = source[:start] + segment + source[end:]
+        source = replace(source, '            if self.INTRO_E_CD[0] <= cd <= self.INTRO_E_CD[1]:\n',
+                         '            if presses and self.INTRO_E_CD[0] <= cd <= self.INTRO_E_CD[1]:\n')
+        source = replace(source, '''            self.send_intro_e()
+            self.is_sending_e = True
+''', '''            if not self.send_intro_e():
+                self.is_sending_e = False
+                self.logger.info('linnai intro E unconfirmed, continuing without short swap')
+                return self.switch_next_char()
+            self.is_sending_e = True
+''')
+        source = replace(source, '''            self.continues_normal_attack(1.6)
+            self.click_liberation()
+''', '''            self.continues_normal_attack(1.6)
+            self.try_cycle_liberation()
+''')
+    return source
+
+
+def optimize_aemeath_heavy(archive, filename, source):
+    if archive != 'Aemeath_Lynae_Mornye_楽山_3.1.0.zip' or filename != 'Aemeath.py':
+        return source
+    source = replace(source, '''            enhanced = self._wait_cycle_skill(self.enhance_e_available, 2.0, normal_attack=True)
+            if enhanced:
+                enhanced = self.click_resonance(has_animation=True, time_out=1.5)[0]
+            heavy_ready = self._wait_cycle_skill(self.has_long_action, 1.0, normal_attack=True)
+            heavy_confirmed = heavy_ready and self.handle_heavy()
+            lib2_ready = self._wait_cycle_skill(
+                lambda: self.lib2_available() and self.liberation_available(), 2.4, normal_attack=True)
+''', '''            enhanced = self._wait_cycle_skill(self.enhance_e_available, 2.0, normal_attack=True)
+            if enhanced and not self.lib2_available():
+                self.prepare_cycle_lib2()
+            lib2_ready = self._wait_cycle_skill(
+                lambda: self.lib2_available() and self.liberation_available(), 1.4)
+''')
+    source = replace(source, '''                self.logger.info(f'25s rotation: R2 unavailable (enhanced E={bool(enhanced)}, '
+                                 f'heavy={bool(heavy_confirmed)}, ready={bool(lib2_ready)})')
+''', '''                self.logger.info(f'25s rotation: R2 unavailable (enhanced E={bool(enhanced)}, '
+                                 f'R2 icon={self.lib2_available()}, ready={bool(lib2_ready)})')
+''')
+    return replace(source, '    def lib_cd_eminent(self):\n', '''    def prepare_cycle_lib2(self):
+        # The heavy attack is buffered through the enhanced E animation.
+        deadline = time.monotonic() + 1.4
+        next_press = 0.0
+        sent = False
+        while time.monotonic() < deadline:
+            slot = self.task._combat_team_slot()
+            if slot is not None and slot != self.index:
+                return
+            if slot is None or not self.enhance_e_available():
+                if sent:
+                    break
+            elif time.monotonic() >= next_press:
+                sent = self.task.send_key(self.get_resonance_key(), down_time=0.04) or sent
+                next_press = time.monotonic() + 0.18
+            self.task.next_frame()
+        else:
+            self.logger.info('25s rotation: enhanced E was not confirmed before heavy')
+            return
+        down_at = time.monotonic()
+        self.task.mouse_down()
+        try:
+            while time.monotonic() - down_at < 5.5:
+                self.task.next_frame()
+                slot = self.task._combat_team_slot()
+                if slot is not None and slot != self.index:
+                    return
+                if slot == self.index and self.lib2_available():
+                    self.logger.info(f'25s rotation: R2 icon after {time.monotonic() - down_at:.2f}s of heavy input')
+                    return
+        finally:
+            self.task.mouse_up()
+
+    def lib_cd_eminent(self):
+''')
+
+
+def optimize_aemeath_lib2_icon(archive, filename, source):
+    if archive != 'Aemeath_Lynae_Mornye_楽山_3.1.0.zip' or filename != 'Aemeath.py':
+        return source
+    return replace(source, '    def prepare_cycle_lib2(self):\n', '''    def liberation_available(self, check_color=True):
+        if self.task._combat_team_slot() == self.index and self.lib2_available():
+            return True
+        return super().liberation_available(check_color=check_color)
+
+    def prepare_cycle_lib2(self):
+''')
+
+
+def optimize_aemeath_lib2_cast(archive, filename, source):
+    if archive != 'Aemeath_Lynae_Mornye_楽山_3.1.0.zip' or filename != 'Aemeath.py':
+        return source
+    source = replace(source, '            if lib2_ready and self.click_liberation(wait_if_cd_ready=0, input_timeout=1.2):\n',
+                     '            if lib2_ready and self.cast_cycle_lib2():\n')
+    return replace(source, '    def prepare_cycle_lib2(self):\n', '''    def cast_cycle_lib2(self):
+        deadline = time.monotonic() + 2.5
+        next_press = 0.0
+        attempts = 0
+        sent = False
+        hidden = 0
+        while time.monotonic() < deadline:
+            visible, _, _ = self.task.in_team()
+            slot = self.task._combat_team_slot()
+            if slot is not None and slot != self.index:
+                return False
+            hidden = hidden + 1 if sent and not visible else 0
+            if hidden >= 2:
+                self.task.in_liberation = True
+                return self.click_liberation(click_f=False, wait_if_cd_ready=0)
+            if slot == self.index and self.lib2_available() and time.monotonic() >= next_press:
+                sent = self.task.send_key(self.get_liberation_key(), down_time=0.04) or sent
+                attempts += 1
+                next_press = time.monotonic() + 0.22
+            self.task.next_frame()
+        self.logger.info(f'25s rotation: R2 animation unconfirmed after {attempts} presses')
+        return False
+
+    def prepare_cycle_lib2(self):
+''')
+
+
+def optimize_aemeath_lib2_readiness(archive, filename, source):
+    if archive != 'Aemeath_Lynae_Mornye_楽山_3.1.0.zip' or filename != 'Aemeath.py':
+        return source
+    source = replace(source, '''    def liberation_available(self, check_color=True):
+        if self.task._combat_team_slot() == self.index and self.lib2_available():
+            return True
+        return super().liberation_available(check_color=check_color)
+''', '''    def cycle_lib2_ready(self):
+        return self.lib2_available() and self.task.box_highlighted('liberation')
+''')
+    source = replace(source, '            if enhanced and not self.lib2_available():\n',
+                     '            if enhanced and not self.cycle_lib2_ready():\n')
+    source = replace(source, '''            lib2_ready = self._wait_cycle_skill(
+                lambda: self.lib2_available() and self.liberation_available(), 1.4)
+''', '''            lib2_ready = self._wait_cycle_skill(self.cycle_lib2_ready, 1.4)
+''')
+    source = replace(source, 'if slot == self.index and self.lib2_available() and time.monotonic() >= next_press:',
+                     'if slot == self.index and self.cycle_lib2_ready() and time.monotonic() >= next_press:')
+    source = replace(source, 'if slot == self.index and self.lib2_available():',
+                     'if slot == self.index and self.cycle_lib2_ready():')
+    return source
+
+
+def apply_aemeath_guide(archive, filename, source):
+    if archive != 'Aemeath_Lynae_Mornye_楽山_3.1.0.zip':
+        return source
+    if filename == 'Linnai.py':
+        source = replace(source, '''            # 变奏入场
+            self.try_cycle_liberation()
+            # 原来 R 演完固定等 0.3s 再按 E; 现在连按到进冷却, 不用等
+''', '''            # E -> short Aemeath field time -> return for liberation.
+''')
+        source = replace(source, '''            def post_action(switch_to: BaseChar, has_intro: bool):
+                switch_to.continues_normal_attack(1.4)
+                switch_to.switch_next_char()
+''', '''            def post_action(switch_to: BaseChar, has_intro: bool):
+                if switch_to.name != 'Aemeath' or has_intro:
+                    self.is_sending_e = False
+                    return
+                switch_to.continues_normal_attack(1.15, interval=0.18)
+                self.task.next_frame()
+                if (self.task._combat_team_slot() == switch_to.index and switch_to.resonance_available()
+                        and not switch_to.enhance_e_available()):
+                    switched_form = switch_to.click_resonance(send_click=False, time_out=0.45)[0]
+                    self.logger.info(f'linnai short swap: Aemeath E issued={switched_form}')
+                switch_to.switch_next_char()
+''')
+        source = replace(source, '''            if self.resonance_available():
+                self.click_resonance()
+                self.sleep(1)
+            self.click_echo(time_out=0)
+            send_lib = self.try_cycle_liberation()
+''', '''            send_lib = self.try_cycle_liberation()
+            if not send_lib and self.resonance_available():
+                self.click_resonance(send_click=False, time_out=0.8)
+''')
+        source = replace(source, '''            if charged:
+                self.sleep(0.4)
+''', '''            self.click_echo(time_out=0)
+            if charged:
+                self.sleep(0.28)
+''')
+        source = replace(source, '''        if (self.task._combat_team_slot() != self.index or not self.liberation_available()
+                or self.task.get_cd('liberation', self.index) > 0.2):
+''', '''        if (self.task._combat_team_slot() != self.index or not self.liberation_available()
+                or self.task.get_cd('liberation', self.index) > 0.2
+                or self.time_elapsed_accounting_for_freeze(self.last_liberation) < 5):
+''')
+        return source
+    if filename != 'Aemeath.py':
+        return source
+    source = replace(source, '''        self.click_echo()
+        self.f_break()
+        started_in_lib2 = self.lib2_available()
+''', '''        self.click_echo(time_out=0)
+        if not self.cycle_lib2_ready():
+            self.continues_normal_attack(1.1, interval=0.18)
+        self.f_break()
+        started_in_lib2 = self.cycle_lib2_ready()
+''')
+    source = replace(source, '''        self.click_resonance(has_animation=True, time_out=1.5)
+        if not started_in_lib2:
+            enhanced = self._wait_cycle_skill(self.enhance_e_available, 2.0, normal_attack=True)
+''', '''        if not started_in_lib2:
+            if self._wait_cycle_skill(self.enhance_e_available, 1.2, normal_attack=True):
+                self.click_resonance(has_animation=True, send_click=False, time_out=1.5)
+            self.continues_normal_attack(1.65, interval=0.18)
+            enhanced = self._wait_cycle_skill(self.enhance_e_available, 1.8, normal_attack=True)
+''')
+    source = replace(source, '''                if slot == self.index and self.cycle_lib2_ready():
+                    self.logger.info(f'25s rotation: R2 icon after {time.monotonic() - down_at:.2f}s of heavy input')
+                    return
+''', '''                if slot == self.index and self.cycle_lib2_ready():
+                    visible_at = time.monotonic()
+                    # Give the queued heavy a short window to deal damage before R2.
+                    self.sleep(0.28, check_combat=False)
+                    self.logger.info(f'25s rotation: R2 icon after {visible_at - down_at:.2f}s of heavy input')
+                    return
+''')
+    return source
+
+
+def stabilize_aemeath_lib2_highlight(archive, filename, source):
+    if archive != 'Aemeath_Lynae_Mornye_楽山_3.1.0.zip' or filename != 'Aemeath.py':
+        return source
+    source = replace(source, 'from src.char.BaseChar import BaseChar, SwitchPriority\n',
+                     'from src import text_white_color\nfrom src.char.BaseChar import BaseChar, SwitchPriority\n')
+    source = replace(source, "        return self.lib2_available() and self.task.box_highlighted('liberation')\n", '''        if not self.lib2_available():
+            return False
+        icon = self.task.get_box_by_name('box_liberation')
+        return self.task.calculate_color_percentage(text_white_color, icon) >= 0.06
+''')
+    source = replace(source, '''        down_at = time.monotonic()
+        self.task.mouse_down()
+''', '''        down_at = time.monotonic()
+        bright_frames = 0
+        self.task.mouse_down()
+''')
+    return replace(source, '''                if slot == self.index and self.cycle_lib2_ready():
+                    visible_at = time.monotonic()
+                    # Give the queued heavy a short window to deal damage before R2.
+                    self.sleep(0.28, check_combat=False)
+                    self.logger.info(f'25s rotation: R2 icon after {visible_at - down_at:.2f}s of heavy input')
+                    return
+''', '''                bright_frames = bright_frames + 1 if slot == self.index and self.cycle_lib2_ready() else 0
+                held = time.monotonic() - down_at
+                if bright_frames >= 2 and held >= 2.9:
+                    self.logger.info(f'25s rotation: R2 icon after {held:.2f}s of heavy input')
+                    return
+''')
 
 
 def optimize_script(archive, filename, source):

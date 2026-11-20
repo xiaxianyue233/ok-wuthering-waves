@@ -14,8 +14,10 @@ from urllib.parse import quote
 from urllib.request import Request, urlopen
 from zipfile import ZIP_DEFLATED, ZipFile
 
-from rotations import (optimize_attack_switch, optimize_hiyuki_team, optimize_index_switch, optimize_named_switch,
-                       optimize_script, optimize_switches)
+from rotations import (apply_aemeath_guide, optimize_aemeath_heavy, optimize_aemeath_lib2_cast, optimize_aemeath_lib2_icon,
+                       optimize_aemeath_lib2_readiness, optimize_aemeath_team, optimize_attack_switch,
+                       optimize_hiyuki_team, optimize_index_switch, optimize_named_switch,
+                       optimize_script, optimize_switches, stabilize_aemeath_lib2_highlight)
 
 
 TOOLS = Path(__file__).resolve().parent
@@ -64,10 +66,19 @@ def patch_archive(name, content):
         previous = optimize_script(name, filename, original)
         previous_switches = optimize_index_switch(optimize_switches(previous))
         previous_handoffs = optimize_named_switch(name, optimize_hiyuki_team(name, filename, previous_switches))
-        patched = optimize_attack_switch(previous_handoffs)
+        previous_attacks = optimize_attack_switch(previous_handoffs)
+        previous_alm = optimize_aemeath_team(name, filename, previous_attacks)
+        previous_heavy = optimize_aemeath_heavy(name, filename, previous_alm)
+        previous_icon = optimize_aemeath_lib2_icon(name, filename, previous_heavy)
+        previous_cast = optimize_aemeath_lib2_cast(name, filename, previous_icon)
+        previous_ready = optimize_aemeath_lib2_readiness(name, filename, previous_cast)
+        previous_guide = apply_aemeath_guide(name, filename, previous_ready)
+        patched = stabilize_aemeath_lib2_highlight(name, filename, previous_guide)
         if patched != original:
             compile(patched, filename, 'exec')
-            edits[filename] = ({original, previous, previous_switches, previous_handoffs}, patched)
+            edits[filename] = ({original, previous, previous_switches, previous_handoffs,
+                                previous_attacks, previous_alm, previous_heavy,
+                                previous_icon, previous_cast, previous_ready, previous_guide}, patched)
     if not edits:
         return content, edits
     for filename, (_, patched) in edits.items():

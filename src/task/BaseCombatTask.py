@@ -1091,6 +1091,7 @@ class BaseCombatTask(CombatCheck):
         boxes = [self.get_box_by_name(f'box_char_{index + 1}') for index in range(count)]
         chars = [get_char_by_pos(self, box, index, safe_get(self.chars, index)) for index, box in enumerate(boxes)]
         uncertain = [char.index for char in chars if char.confidence < 0.88]
+        obscured = None
         if uncertain and any(char.confidence for char in chars):
             self.next_frame()
             if self.in_team() != (in_team, current_index, count):
@@ -1098,10 +1099,21 @@ class BaseCombatTask(CombatCheck):
             for index in uncertain:
                 previous = chars[index]
                 observed = get_char_by_pos(self, boxes[index], index, None)
+                if not previous.confidence and not observed.confidence:
+                    obscured = index
                 if observed.char_name == previous.char_name or (not previous.confidence and observed.confidence >= 0.88):
                     chars[index] = observed
                 else:
                     chars[index] = BaseChar(self, index, char_name='unknown', confidence=0)
+        missing = [char.index for char in chars if not char.confidence]
+        if self._in_combat and count == 3 and len(self.chars) == count and missing == [obscured]:
+            index = obscured
+            cached = self.chars[index]
+            if (cached is not None and cached.confidence >= 0.92
+                    and all(old is not None and new.confidence >= 0.88 and new.char_name == old.char_name
+                            for old, new in zip(self.chars, chars) if new.index != index)):
+                # An obscured portrait during a switch does not clear the known team code.
+                chars[index] = cached
         names = [char.char_name for char in chars if char.confidence]
         self.chars = [
             BaseChar(self, char.index, char_name='unknown', confidence=0)

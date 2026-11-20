@@ -164,6 +164,19 @@ class TestAutoCombatTask(unittest.TestCase):
 
         self.assertIs(self.task.get_current_char(), recovered)
 
+    def test_combat_reload_preserves_one_obscured_member_of_known_team(self):
+        self.task.load_hotkey = Mock()
+        self.task.get_box_by_name = Mock()
+        self.task.next_frame = Mock()
+        known = [BaseChar(self.task, index, char_name=name, confidence=0.95)
+                 for index, name in enumerate(('first', 'second', 'third'))]
+        self.task.chars = known
+        self.task._in_combat = True
+        missing = BaseChar(self.task, 1, char_name='unknown', confidence=0)
+        with patch('src.task.BaseCombatTask.get_char_by_pos', side_effect=[known[0], missing, known[2], missing]):
+            self.assertTrue(self.task.load_chars())
+        self.assertIs(self.task.chars[1], known[1])
+
     def test_direct_switch_does_not_claim_intro_for_an_already_active_target(self):
         source = BaseChar(self.task, 0)
         target = BaseChar(self.task, 1)
