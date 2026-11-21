@@ -225,9 +225,11 @@ class TestAbyssRestart(unittest.TestCase):
         task = self.make_task()
         current, target = Mock(), Mock()
         current.index, current.char_type, current.is_sub_dps = 0, 'Healer', False
-        current.last_switch_time = 100
+        current.is_current_char = True
         target.index, target.char_type, target.intro_motion_freeze_duration = 1, 'MainDps', .9
+        target.is_current_char = False
         target.wait_switch.return_value = False
+        task.chars = [current, target, None]
         task._choose_switch_target = Mock(return_value=target)
         task.update_lib_portrait_icon = Mock()
         task.check_combat = Mock()
@@ -241,18 +243,21 @@ class TestAbyssRestart(unittest.TestCase):
 
     def test_switch_waits_for_party_hud_to_return_during_intro(self):
         task, current, target = self.switch_task()
-        task.in_team = Mock(side_effect=[(True, 0, 3), (False, -1, 0), (False, -1, 0), (True, 1, 3)])
-        with patch('src.task.BaseCombatTask.time', SimpleNamespace(time=lambda: 100)):
+        task.in_team = Mock(side_effect=[
+            (False, -1, 0), (True, 0, 3), (True, 0, 3),
+            (False, -1, 0), (True, 1, 3), (True, 1, 3)])
+        with patch('src.task.BaseCombatTask.time', SimpleNamespace(time=lambda: 100, monotonic=lambda: 100)):
             task.switch_next_char(current, free_intro=True)
         task.raise_not_in_combat.assert_not_called()
+        task.send_key.assert_called_once_with(2)
         current.switch_out.assert_called_once_with(con_full=True)
         self.assertTrue(target.is_current_char)
-        task.next_frame.assert_called_once()
+        self.assertEqual(task.next_frame.call_count, 5)
 
     def test_switch_still_times_out_when_party_hud_never_returns(self):
         task, current, target = self.switch_task()
         task.in_team = Mock(return_value=(False, -1, 0))
-        with patch('src.task.BaseCombatTask.time', SimpleNamespace(time=Mock(side_effect=[100, 106]))):
+        with patch('src.task.BaseCombatTask.time.monotonic', side_effect=[100, 106]):
             with self.assertRaisesRegex(RuntimeError, 'switch timed out'):
                 task.switch_next_char(current, free_intro=True)
         current.switch_out.assert_not_called()

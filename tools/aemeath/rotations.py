@@ -577,6 +577,182 @@ def optimize_axis_handoffs(archive, source):
     return source
 
 
+def optimize_combo_handoffs(archive, filename, source):
+    if (archive == 'Hsin_Rover_Suisui_心雷穗标准轴_Alchemisttt_1.0.0.zip'
+            and filename in {'Hsin.py', 'Rover.py', 'Suisui.py'}):
+        return optimize_hsin_rover_suisui_handoffs(filename, source)
+    if archive.startswith('Aemeath_Chisa_Denia_楽山') and filename == 'Denia.py':
+        return optimize_aemeath_chisa_denia_handoffs(source)
+    if archive == 'Denia_Mornye_Qingxiao_伊织x_1.0.0.zip' and filename == 'Denia.py':
+        return optimize_denia_qingxiao_handoffs(source)
+    return source
+
+
+def optimize_hsin_rover_suisui_handoffs(filename, source):
+    source = swap_method(source, '_mux_switch', '''    def _mux_switch(self, target, window=None, tag='', settle=True):
+        """False allows the original fallback. None means the active role is uncertain."""
+        if target is None:
+            return False if self.task.request_rotation_switch(self, self, 0.25) else None
+        window = self.MUX_WINDOW if window is None else window
+        self._mark_busy(window + 1.5)
+        start = time.time()
+        has_intro = self.task._combat_team_slot() == self.index and self._con_full()
+        arrived, sent = self.task.try_rotation_switch(self, target, window)
+        self._perf('mux', tag=tag, target=target.index + 1,
+                   t=f'{self._elapsed(start):.2f}', ok=int(arrived))
+        if arrived:
+            if self is not target:
+                self._handoff_to(target, has_intro)
+            if settle:
+                target._settle_with_attack(self.MUX_SETTLE)
+            return True
+        if not sent and self.task.request_rotation_switch(self, self, 0.25):
+            return False
+        self.logger.warning(f'xrs {ME} 合轴 {tag} 未确认，暂停当前轮转')
+        return None
+''')
+    source = swap_method(source, '_switch_to_index', '')
+    source = swap_method(source, '_switch_out', '''    def _switch_out(self, skip_con=False, mash=False):
+        st = team_state(self.task)
+        who = st.get('next')
+        target = self._char_by_name(who)
+        if target is None:
+            return self.switch_next_char()
+        window = self.ULT_MASH_SWITCH_WINDOW if mash else self.SWITCH_TIMEOUT
+        self._mark_busy(window + 1.0)
+        if not mash:
+            self._wait_team_visible()
+        has_intro = not skip_con and self._wait_con_full()
+        if not self.task.request_rotation_switch(self, target, window):
+            self.logger.warning(f'xrs 直切 {who} 未确认，暂停当前轮转')
+            return False
+        if self is not target:
+            self._handoff_to(target, has_intro)
+            target._settle_with_attack(self.SWITCH_SETTLE)
+        return True
+''')
+    target, tag = {'Hsin.py': ('rover', 'b7'), 'Rover.py': ('suisui', 'b4'),
+                   'Suisui.py': ('rover', 'b3')}[filename]
+    call = f"self._mux_switch({target}, tag='{tag}')"
+    source = replace(source, f'if not {call}:', f'if {call} is False:')
+    return replace(source, '''            if self._mux_switch(target, window=self.SKIP_SWITCH_WINDOW, tag='skip'):
+                return True
+''', '''            result = self._mux_switch(target, window=self.SKIP_SWITCH_WINDOW, tag='skip')
+            if result is not False:
+                return result
+''')
+
+
+def optimize_aemeath_chisa_denia_handoffs(source):
+    source = swap_method(source, 'switch_into_lib', '')
+    start = source.index('        # 疯狂切达 + 预输入 R。')
+    end = source.index("            self.note_lib2()", start)
+    source = source[:start] + '''        if not self.quick_switch(self, click_during=False):
+            self.task.abort_rotation()
+        if self.fire_lib(self, tag='denR2'):
+''' + source[end:]
+    call = '''        self.switch_out_while_key(self, aem, aem.send_resonance_key,
+                                  click=True, read_con=True, tag='>Den+aemE')
+'''
+    if call in source:
+        start = source.index('        # 【切达的瞬间开始连续普攻】')
+        end = source.index(call, start) + len(call)
+        source = source[:start] + '''        if not self.switch_out_while_key(self, aem, aem.send_resonance_key,
+                                         click=True, read_con=True, tag='>Den+aemE'):
+            self.task.abort_rotation()
+''' + source[end:]
+        source = swap_method(source, 'switch_out_while_key', '''    def switch_out_while_key(self, target, source, key_send, click=True,
+                             read_con=False, time_out=None, tag=None):
+        if target is None or not self.task.request_rotation_switch(source, source, 0.35):
+            return False
+        con_full = bool(source.is_con_full()) if read_con else False
+        key_send()
+        timeout = self.SWITCH_TIME_OUT if time_out is None else time_out
+        if not self.task.request_rotation_switch(source, target, timeout, self.SWITCH_KEY_DOWN_TIME):
+            return False
+        self.handoff(source, target, con_full)
+        if click:
+            self.click()
+        self.macro_mark(f'{tag or target.name}{"^" if con_full else ""}')
+        return True
+''')
+    return source
+
+
+def optimize_denia_qingxiao_handoffs(source):
+    start = source.index('        last_key = -100.0\n', source.index('    def _switch(self'))
+    end = source.index('        self._release()\n        raise AxisFault(f\'switch', start)
+    source = source[:start] + '''        next_key = start
+        previous_slot = None
+        attempts = 0
+        sent = False
+        while time.monotonic() - start < self.LIMIT['switch']:
+            slot = self.task._combat_team_slot()
+            now = time.monotonic()
+            if slot == target.index == previous_slot and sent:
+                self._commit_switch(source, target, con_full, start, 2, prehold,
+                                    outro_echo=outro_echo)
+                return
+            if slot == source.index == previous_slot and attempts < 3 and now >= next_key:
+                if attack_while_waiting and not sent:
+                    con_full = self._full_con(source)
+                    self._attack(fast=True)
+                accepted = self.task.send_key(str(target.index + 1), down_time=self.FAST_DOWN)
+                sent = accepted or sent
+                attempts += 1
+                next_key = time.monotonic() + switch_retry_interval()
+                if accepted and prehold and not self._holding:
+                    self.task.mouse_down()
+                    self._holding = True
+                    self._mark('Qingxiao-preinput-A', input='hold', during_intro=True)
+            previous_slot = slot
+            self._fast_tick()
+''' + source[end:]
+    source = swap_method(source, '_switch_denia_r1', '''    def _switch_denia_r1(self, source_name='Qingxiao'):
+        if (source_name not in ('Qingxiao', 'Mornye') or self.cur.name != source_name
+                or self.axis_state().denia_form != 'white'):
+            raise AxisFault(f'Opening R1 requires {source_name} -> white Denia')
+        self._switch(self.name)
+        self._cast_r(form='R1')
+        self._until(self._denia_r1_black, self.LIMIT['R_ready'], 'Denia entry R1 black form')
+''')
+    return 'from src.combat.InputPacing import switch_retry_interval\n\n' + source
+
+
+def ensure_qingxiao_opener_airborne(archive, filename, source):
+    if archive != 'Denia_Mornye_Qingxiao_伊织x_1.0.0.zip' or filename != 'Denia.py':
+        return source
+    return replace(source, '        self._opener_morn_e_z2(mor)\n',
+                   '        self._opener_morn_air_ready(mor)\n        self._opener_morn_e_z2(mor)\n')
+
+
+def use_builtin_on_qingxiao_failure(archive, filename, source):
+    if archive != 'Denia_Mornye_Qingxiao_伊织x_1.0.0.zip' or filename != 'Denia.py':
+        return source
+    return replace(source, '''            self.logger.warning(f'QDM: {exc}; native rotation for the rest of this battle')
+            self._reconcile()
+''', '''            if hasattr(self.task, 'fall_back_to_builtin_rotation'):
+                self.task.abort_rotation(str(exc))
+            else:
+                self.logger.warning(f'QDM: {exc}; native rotation for the rest of this battle')
+                self._reconcile()
+''')
+
+
+def recover_qingxiao_opener_heavy(archive, filename, source):
+    if archive != 'Denia_Mornye_Qingxiao_伊织x_1.0.0.zip' or filename != 'Denia.py':
+        return source
+    return replace(source, '''        if mor.has_cd('resonance'):
+            raise AxisFault('Opening Mornye E already on cooldown before paired input')
+''', '''        if mor.has_cd('resonance'):
+            if not mor.on_air():
+                raise AxisFault('Opening Mornye lost airborne state before Z2')
+            self._mark('Mornye-opener-Z2-recovery', acknowledgement='E-on-cooldown-charge-before-Z2')
+            self._morn_heavy(mor)
+            return
+''')
+
+
 def optimize_aemeath_team(archive, filename, source):
     if archive != 'Aemeath_Lynae_Mornye_楽山_3.1.0.zip':
         return source

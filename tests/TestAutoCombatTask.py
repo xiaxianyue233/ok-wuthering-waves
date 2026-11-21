@@ -2,9 +2,13 @@ import unittest
 from unittest.mock import Mock, patch
 
 from ok import TaskDisabledException
-from src.char.BaseChar import BaseChar
+from src.char.BaseChar import BaseChar, SwitchPriority
 from src.char.CharFactory import get_char_by_pos
+from src.char.Denia import Denia
 from src.char.Linnai import Linnai
+from src.char.Mornye import Mornye
+from src.char.Qingxiao import Qingxiao
+from src.Labels import Labels
 from src.scene.WWScene import WWScene
 from src.task.AutoCombatTask import AutoCombatTask
 
@@ -130,6 +134,142 @@ class TestAutoCombatTask(unittest.TestCase):
         self.assertIs(self.task.get_current_char(), current)
         self.task.next_frame.assert_called_once_with()
 
+    def seed_workshop_team(self):
+        for index, (native, label) in enumerate((
+                (Qingxiao, Labels.char_qingxiao), (Denia, Labels.char_denia), (Mornye, Labels.char_moning))):
+            imported = type(native.__name__, (native,), {})
+            char = imported(self.task, index, char_name=label)
+            char._workshop_rotation = True
+            char.is_current_char = index == 0
+            char.perform = Mock()
+            self.task.chars[index] = char
+        self.task.mouse_up = Mock()
+        self.task.send_key_up = Mock()
+        self.task.get_resonance_key = Mock(return_value='e')
+        self.task.get_liberation_key = Mock(return_value='r')
+        self.task._in_combat = True
+        return self.task.chars[0]
+
+    def test_workshop_abort_waits_for_stable_slot_before_builtin_rotation(self):
+        source = self.seed_workshop_team()
+        self.task.chars[1].last_res = 12.0
+        source.perform.side_effect = self.task.abort_rotation
+        self.task.perform_current_char()
+        self.task.in_team.side_effect = [(True, 1, 3), (False, -1, 0), (True, 1, 3), (True, 1, 3)]
+
+        self.task.perform_current_char()
+        self.assertIs(self.task.chars[0], source)
+        self.task.perform_current_char()
+        active = self.task.get_current_char()
+        self.assertIs(type(active), Denia)
+        self.assertEqual(active.last_res, 12.0)
+        self.assertEqual([type(c) for c in self.task.chars], [Qingxiao, Denia, Mornye])
+        self.task.mouse_up.assert_called_once_with()
+        self.assertEqual([c.args[0] for c in self.task.send_key_up.call_args_list], ['e', 'r'])
+        self.task.in_team.side_effect = None
+        self.task.in_team.return_value = (True, 1, 3)
+        with patch.object(Denia, 'do_perform') as native_move:
+            self.task.perform_current_char()
+            native_move.assert_called_once_with()
+        AutoCombatTask.combat_end(self.task)
+        self.assertFalse(self.task._use_builtin_rotation)
+
+    def test_two_workshop_turns_without_switch_request_builtin(self):
+        source = self.seed_workshop_team()
+        self.task.perform_current_char()
+        self.assertFalse(self.task._builtin_rotation_pending)
+        self.task.perform_current_char()
+        self.assertTrue(self.task._builtin_rotation_pending)
+        self.assertEqual(source.perform.call_count, 2)
+
+    def test_workshop_frame_loop_is_bounded_and_unwinds(self):
+        source = self.seed_workshop_team()
+        self.task.executor.next_frame.return_value = object()
+        cleanup = Mock()
+        def stall():
+            try:
+                self.task.next_frame()
+            except Exception:
+                self.fail('The workshop script caught the recovery signal')
+            finally:
+                cleanup()
+
+        source.perform.side_effect = stall
+        with patch('src.task.BaseCombatTask.time.monotonic', side_effect=[1, 26]):
+            self.task.perform_current_char()
+        cleanup.assert_called_once_with()
+        self.assertTrue(self.task._builtin_rotation_pending)
+        self.assertIsNone(self.task._workshop_watch)
+
+    def test_workshop_handoffs_allow_long_multi_character_turn(self):
+        source = self.seed_workshop_team()
+        self.task.executor.next_frame.return_value = object()
+        self.task.in_team.side_effect = [(True, slot, 3) for slot in (0, 1, 1, 2, 2, 0)]
+        def rotation():
+            for _ in range(4):
+                self.task.next_frame()
+
+        source.perform.side_effect = rotation
+        with patch('src.task.BaseCombatTask.time.monotonic', side_effect=[1, 10, 11, 30, 31]):
+            self.task.perform_current_char()
+        self.assertFalse(self.task._builtin_rotation_pending)
+        self.assertEqual(self.task._workshop_no_switch_turns, 0)
+
+    def test_native_switch_retries_with_another_eligible_teammate(self):
+        source = self.seed_workshop_team()
+        failed, alternative = self.task.chars[1:]
+        for char, priority in ((failed, SwitchPriority.MUST), (alternative, SwitchPriority.NORMAL)):
+            char.get_switch_priority = Mock(return_value=priority)
+            char.healer_full_con_switch_locked = Mock(return_value=False)
+        self.assertIs(self.task._choose_switch_target(source, True), failed)
+
+        self.task._unconfirmed_switch = (source.index, failed.index)
+        self.assertIs(self.task._choose_switch_target(source, True), alternative)
+        alternative.get_switch_priority.return_value = SwitchPriority.NO
+        self.assertIs(self.task._choose_switch_target(source, True), failed)
+
+    def test_mornye_retries_handoff_without_restarting_aerial_combo(self):
+        self.seed_workshop_team()
+        mornye = self.task.chars[2]
+        mornye.switch_next_char = Mock()
+        mornye.on_air_actions = Mock()
+        mornye.not_on_air_actions = Mock()
+        self.task._unconfirmed_switch = (2, 0)
+
+        mornye.do_perform()
+
+        mornye.switch_next_char.assert_called_once_with()
+        mornye.on_air_actions.assert_not_called()
+        mornye.not_on_air_actions.assert_not_called()
+        self.assertFalse(mornye.check_f_on_switch)
+
+    def test_airborne_mornye_keeps_a_late_switch_attempt(self):
+        self.seed_workshop_team()
+        target, _, mornye = self.task.chars
+        target.is_current_char = False
+        mornye.is_current_char = True
+        mornye.on_air = Mock(return_value=True)
+        mornye.f_break = Mock()
+        target.wait_switch = Mock(return_value=False)
+        self.task._choose_switch_target = Mock(return_value=target)
+        self.task.update_lib_portrait_icon = Mock()
+        self.task.check_combat = Mock()
+        self.task.add_freeze_duration = Mock()
+        self.task.switch_char_time_out = 5.0
+        self.task.in_team.side_effect = [(True, 2, 3)] * 6 + [(True, 0, 3)] * 2
+        sent_at = []
+        now = [100.0]
+        frames = iter([100.05, 100.2, 100.55, 101.0, 103.5, 103.6, 103.7])
+        self.task.send_key = Mock(side_effect=lambda key: sent_at.append(now[0]) or True)
+        self.task.next_frame = Mock(side_effect=lambda: now.__setitem__(0, next(frames)))
+
+        with patch('src.task.BaseCombatTask.time.monotonic', side_effect=lambda: now[0]), \
+                patch('src.task.BaseCombatTask.switch_retry_interval', return_value=0.45):
+            self.task.switch_next_char(mornye, free_intro=True)
+
+        self.assertEqual(sent_at, [100.05, 100.55, 103.5])
+        self.assertIs(self.task.get_current_char(), target)
+
     def test_switch_timeout_retries_rotation_if_combat_is_still_active(self):
         current = self.seed_combat()
         target = BaseChar(self.task, 1, char_name='target')
@@ -197,6 +337,24 @@ class TestAutoCombatTask(unittest.TestCase):
         with patch('src.task.BaseCombatTask.get_char_by_pos', side_effect=[known[0], missing, known[2], missing]):
             self.assertTrue(self.task.load_chars())
         self.assertIs(self.task.chars[1], known[1])
+
+    def test_recent_team_survives_conflicting_portrait_at_combat_start(self):
+        self.task.load_hotkey = Mock()
+        self.task.get_box_by_name = Mock()
+        self.task.next_frame = Mock()
+        known = [BaseChar(self.task, index, char_name=name, confidence=0.95)
+                 for index, name in enumerate(('first', 'second', 'third'))]
+        weak_first = BaseChar(self.task, 0, char_name='wrong_first', confidence=0.62)
+        weak_second = BaseChar(self.task, 0, char_name='wrong_second', confidence=0.69)
+        replacement = BaseChar(self.task, 0, char_name='replacement', confidence=0.93)
+        with patch('src.task.BaseCombatTask.get_char_by_pos', side_effect=[
+                *known, weak_first, known[1], known[2], weak_second,
+                replacement, known[1], known[2]]):
+            self.assertTrue(self.task.load_chars())
+            self.assertTrue(self.task.load_chars())
+            self.assertIs(self.task.chars[0], known[0])
+            self.assertTrue(self.task.load_chars())
+            self.assertIs(self.task.chars[0], replacement)
 
     def test_direct_switch_does_not_claim_intro_for_an_already_active_target(self):
         source = BaseChar(self.task, 0)

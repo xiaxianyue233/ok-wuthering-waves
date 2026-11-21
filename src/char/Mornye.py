@@ -9,6 +9,10 @@ class Mornye(BaseChar):
         self.echo_lit_on_air = False
 
     def do_perform(self):
+        if self.task.is_retrying_switch(self):
+            # Do not start another skill or refresh her airborne stance while handing off.
+            self.check_f_on_switch = False
+            return self.switch_next_char()
         if self.has_intro:
             self.continues_normal_attack(1.33)
         self.check_f_on_switch = True
@@ -27,6 +31,8 @@ class Mornye(BaseChar):
 
         if self.on_air():
             self.on_air_actions()
+        if self.on_air():
+            self.check_f_on_switch = False
         self.switch_next_char()
 
     def on_air(self):

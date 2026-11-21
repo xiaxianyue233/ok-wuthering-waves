@@ -39,6 +39,14 @@ class RotationHandoffFailed(Exception):
     """Return control to the combat loop after an unconfirmed handoff."""
 
 
+class WorkshopRotationStalled(BaseException):
+    """Unwind a cooperative workshop loop even if it catches ordinary exceptions."""
+
+
+WORKSHOP_FIELD_TIMEOUT = 24
+WORKSHOP_STALL_SAMPLE_INTERVAL = 0.5
+
+
 mismatched_names = {
     "Douling": "Buling",
     "Xigelika": "Sigrika",
@@ -80,6 +88,12 @@ class BaseCombatTask(CombatCheck):
         self.char_texts = ['char_1_text', 'char_2_text', 'char_3_text']  # 角色文本标识符列表
         self.mouse_pos = None  # 当前鼠标位置
         self.combat_start = 0  # 战斗开始时间戳
+        self._team_confirmed_at = None
+        self._workshop_no_switch_turns = 0
+        self._workshop_watch = None
+        self._builtin_rotation_pending = False
+        self._use_builtin_rotation = False
+        self._unconfirmed_switch = None
         self._rotation_pacing = CombatInputPacing(lambda seconds: self.executor.sleep(seconds))
         self._abyss_force_combat_until = 0
         self._abyss_combat_active = False
@@ -358,6 +372,10 @@ class BaseCombatTask(CombatCheck):
         raise exception_type(message)
 
     def do_reset_to_false(self):
+        self._workshop_no_switch_turns = 0
+        self._builtin_rotation_pending = False
+        self._use_builtin_rotation = False
+        self._unconfirmed_switch = None
         self.scene.reset_abyss_start()
         self._abyss_force_combat_until = 0
         self._abyss_combat_active = False
@@ -742,6 +760,13 @@ class BaseCombatTask(CombatCheck):
             if switch_priority > SwitchPriority.NO:
                 prioritized_candidates.append((switch_priority, char))
 
+        failed = getattr(self, '_unconfirmed_switch', None)
+        if failed is not None and failed[0] == current_char.index:
+            alternatives = [(priority, char) for priority, char in prioritized_candidates
+                            if char.index != failed[1]]
+            if alternatives:
+                prioritized_candidates = alternatives
+
         if not prioritized_candidates:
             if locked_healers and (not current_char.is_healer or has_intro):
                 target = min(locked_healers, key=lambda char: (
@@ -789,21 +814,83 @@ class BaseCombatTask(CombatCheck):
     def perform_current_char(self):
         current = self.get_current_char()
         slot = self._combat_team_slot()
+        if self._builtin_rotation_pending:
+            frame = self.next_frame()
+            if frame is not None and slot is not None and slot == self._combat_team_slot():
+                retain_intro = current is not None and current.index == slot
+                apply_team_char_classes(self, self.chars, builtin_only=True)
+                for char in self.chars:
+                    if char is not None:
+                        char.is_current_char = char.index == slot
+                        if not (retain_intro and char.is_current_char):
+                            char.has_intro = char.has_sub_dps_intro = False
+                self._builtin_rotation_pending = False
+            return
         if slot is None or current is None or slot != current.index:
             # A manual switch or a missing number during a transition can leave the
             # cached character behind. Skip input until the HUD agrees on the slot.
             self.next_frame()
             if slot is not None and slot == self._combat_team_slot():
+                self._workshop_no_switch_turns = 0
                 self.load_chars()
             return
+        workshop = not self._use_builtin_rotation and any(
+            getattr(char, '_workshop_rotation', False) for char in self.chars)
+        if workshop:
+            now = time.monotonic()
+            self._workshop_watch = (slot, slot, now, now + WORKSHOP_STALL_SAMPLE_INTERVAL)
         try:
             with self._rotation_pacing.active():
                 current.perform()
-        except RotationHandoffFailed:
-            self.next_frame()
+        except WorkshopRotationStalled:
+            self.fall_back_to_builtin_rotation('field time exceeded without a confirmed switch')
+        except RotationHandoffFailed as exc:
+            if workshop:
+                self.fall_back_to_builtin_rotation(str(exc) or 'workshop handoff unconfirmed')
+            else:
+                self.next_frame()
+        else:
+            if workshop and not self._use_builtin_rotation:
+                confirmed_slot = self._combat_team_slot()
+                no_handoff = confirmed_slot == slot and self._workshop_watch[2] == now
+                self._workshop_no_switch_turns = self._workshop_no_switch_turns + 1 if no_handoff else 0
+                if self._workshop_no_switch_turns >= 2:
+                    self.fall_back_to_builtin_rotation('two workshop turns ended without switching')
+        finally:
+            self._workshop_watch = None
 
-    def abort_rotation(self):
-        raise RotationHandoffFailed
+    def next_frame(self):
+        frame = super().next_frame()
+        if frame is not None and self._workshop_watch is not None:
+            stable_slot, previous_slot, switched_at, sample_after = self._workshop_watch
+            now = time.monotonic()
+            if now >= sample_after:
+                slot = self._combat_team_slot()
+                if slot is not None and slot == previous_slot and slot != stable_slot:
+                    stable_slot, switched_at = slot, now
+                if now - switched_at >= WORKSHOP_FIELD_TIMEOUT:
+                    raise WorkshopRotationStalled
+                self._workshop_watch = (stable_slot, slot, switched_at, now + WORKSHOP_STALL_SAMPLE_INTERVAL)
+        return frame
+
+    def fall_back_to_builtin_rotation(self, reason):
+        logger.warning(f'Workshop rotation ended early ({reason}). Using built-in rotation for this battle.')
+        self._workshop_watch = None
+        self._use_builtin_rotation = True
+        self._builtin_rotation_pending = True
+        self._workshop_no_switch_turns = 0
+        self.in_liberation = False
+        self.skip_combat_check = False
+        self.mouse_up()
+        self.send_key_up(self.get_resonance_key())
+        self.send_key_up(self.get_liberation_key())
+
+    def abort_rotation(self, reason=''):
+        raise RotationHandoffFailed(reason)
+
+    def is_retrying_switch(self, char):
+        failed = self._unconfirmed_switch
+        return failed is not None and failed[0] == char.index
 
     def _combat_team_slot(self):
         visible, slot, count = self.in_team()
@@ -879,6 +966,8 @@ class BaseCombatTask(CombatCheck):
         from src.char.ShoreKeeper import ShoreKeeper
         start = time.monotonic()
         deadline = start + self.switch_char_time_out
+        airborne_mornye = (current_char.char_name == 'char_moning'
+                          and getattr(current_char, 'on_air', lambda: False)())
         next_attempt = start
         attempts = 0
         previous_slot = None
@@ -888,6 +977,7 @@ class BaseCombatTask(CombatCheck):
             previous_slot = current_index
             now = time.monotonic()
             if attempts and confirmed_slot == switch_to.index:
+                self._unconfirmed_switch = None
                 self.in_liberation = False
                 self._apply_intro_flags(current_char, switch_to, has_intro)
                 if not has_intro:
@@ -902,6 +992,8 @@ class BaseCombatTask(CombatCheck):
                 break
             if now >= deadline:
                 if self._in_combat and self.in_combat():
+                    if attempts and confirmed_slot == current_char.index:
+                        self._unconfirmed_switch = (current_char.index, switch_to.index)
                     logger.warning(f'Switch unconfirmed after {attempts} attempts, retrying rotation: '
                                    f'{current_char} -> {switch_to}')
                     self.abort_rotation()
@@ -924,6 +1016,9 @@ class BaseCombatTask(CombatCheck):
                     if self.send_key(switch_to.index + 1):
                         attempts += 1
                     next_attempt = time.monotonic() + switch_retry_interval()
+                    if airborne_mornye and attempts == 2:
+                        # The aerial attack can still be recovering after the first two taps.
+                        next_attempt = max(next_attempt, deadline - 1.5)
             self.next_frame()
 
         if post_action:
@@ -1007,6 +1102,10 @@ class BaseCombatTask(CombatCheck):
         for char in self.chars:
             if char:
                 char.reset_state()
+        self._workshop_no_switch_turns = 0
+        self._builtin_rotation_pending = False
+        self._use_builtin_rotation = False
+        self._unconfirmed_switch = None
 
     def switch_healer(self):
         if self.switch_healer_enabled():
@@ -1095,7 +1194,7 @@ class BaseCombatTask(CombatCheck):
         boxes = [self.get_box_by_name(f'box_char_{index + 1}') for index in range(count)]
         chars = [get_char_by_pos(self, box, index, safe_get(self.chars, index)) for index, box in enumerate(boxes)]
         uncertain = [char.index for char in chars if char.confidence < 0.88]
-        obscured = None
+        weak_portraits = []
         if uncertain and any(char.confidence for char in chars):
             self.next_frame()
             if self.in_team() != (in_team, current_index, count):
@@ -1103,29 +1202,35 @@ class BaseCombatTask(CombatCheck):
             for index in uncertain:
                 previous = chars[index]
                 observed = get_char_by_pos(self, boxes[index], index, None)
-                if not previous.confidence and not observed.confidence:
-                    obscured = index
+                if observed.confidence < 0.88:
+                    weak_portraits.append(index)
                 if observed.char_name == previous.char_name or (not previous.confidence and observed.confidence >= 0.88):
                     chars[index] = observed
                 else:
                     chars[index] = BaseChar(self, index, char_name='unknown', confidence=0)
-        missing = [char.index for char in chars if not char.confidence]
-        if self._in_combat and count == 3 and len(self.chars) == count and missing == [obscured]:
-            index = obscured
+        confirmed_recently = (self._team_confirmed_at is not None
+                              and time.monotonic() - self._team_confirmed_at < 3)
+        reused_portrait = False
+        if (self._in_combat or confirmed_recently) and count == len(self.chars) == 3 and len(weak_portraits) == 1:
+            index, = weak_portraits
             cached = self.chars[index]
             if (cached is not None and cached.confidence >= 0.92
                     and all(old is not None and new.confidence >= 0.88 and new.char_name == old.char_name
                             for old, new in zip(self.chars, chars) if new.index != index)):
                 # An obscured portrait during a switch does not clear the known team code.
                 chars[index] = cached
+                reused_portrait = True
         names = [char.char_name for char in chars if char.confidence]
         self.chars = [
             BaseChar(self, char.index, char_name='unknown', confidence=0)
             if names.count(char.char_name) > 1 else char
             for char in chars
         ]
+        if not reused_portrait and count == 3:
+            self._team_confirmed_at = (time.monotonic()
+                                       if all(char.confidence >= 0.88 for char in self.chars) else None)
 
-        apply_team_char_classes(self, self.chars)
+        apply_team_char_classes(self, self.chars, builtin_only=self._use_builtin_rotation)
 
         for char in self.chars:
             if char is not None:

@@ -14,11 +14,13 @@ from urllib.parse import quote
 from urllib.request import Request, urlopen
 from zipfile import ZIP_DEFLATED, ZipFile
 
-from rotations import (apply_aemeath_guide, optimize_aemeath_heavy, optimize_aemeath_lib2_cast, optimize_aemeath_lib2_icon,
+from rotations import (apply_aemeath_guide, ensure_qingxiao_opener_airborne, optimize_aemeath_heavy,
+                       optimize_aemeath_lib2_cast, optimize_aemeath_lib2_icon,
                        optimize_aemeath_lib2_readiness, optimize_aemeath_team, optimize_attack_switch,
-                       optimize_axis_handoffs,
+                       optimize_axis_handoffs, optimize_combo_handoffs,
                        optimize_hiyuki_team, optimize_index_switch, optimize_named_switch,
-                       optimize_script, optimize_switches, stabilize_aemeath_lib2_highlight)
+                       optimize_script, optimize_switches, recover_qingxiao_opener_heavy, stabilize_aemeath_lib2_highlight,
+                       use_builtin_on_qingxiao_failure)
 
 
 TOOLS = Path(__file__).resolve().parent
@@ -75,12 +77,18 @@ def patch_archive(name, content):
         previous_ready = optimize_aemeath_lib2_readiness(name, filename, previous_cast)
         previous_guide = apply_aemeath_guide(name, filename, previous_ready)
         previous_highlight = stabilize_aemeath_lib2_highlight(name, filename, previous_guide)
-        patched = optimize_axis_handoffs(name, previous_highlight)
+        previous_axis = optimize_axis_handoffs(name, previous_highlight)
+        previous_combo = optimize_combo_handoffs(name, filename, previous_axis)
+        previous_airborne = ensure_qingxiao_opener_airborne(name, filename, previous_combo)
+        previous_recovery = use_builtin_on_qingxiao_failure(name, filename, previous_airborne)
+        patched = recover_qingxiao_opener_heavy(name, filename, previous_recovery)
         if patched != original:
             compile(patched, filename, 'exec')
             edits[filename] = ({original, previous, previous_switches, previous_handoffs,
                                 previous_attacks, previous_alm, previous_heavy,
-                                previous_icon, previous_cast, previous_ready, previous_guide, previous_highlight}, patched)
+                                previous_icon, previous_cast, previous_ready, previous_guide,
+                                previous_highlight, previous_axis, previous_combo, previous_airborne,
+                                previous_recovery}, patched)
     if not edits:
         return content, edits
     for filename, (_, patched) in edits.items():
