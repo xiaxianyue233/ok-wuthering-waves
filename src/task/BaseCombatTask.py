@@ -914,15 +914,22 @@ class BaseCombatTask(CombatCheck):
         attempts = 0
         sent = False
         previous_slot = None
+        mornye_handoff = getattr(source, 'char_name', None) == 'char_moning'
         while time.monotonic() < deadline:
             slot = self._combat_team_slot()
             if slot == previous_slot:
                 if slot == target.index:
+                    if sent and self._workshop_watch is not None:
+                        now = time.monotonic()
+                        self._workshop_watch = (slot, slot, now, now + WORKSHOP_STALL_SAMPLE_INTERVAL)
                     return target is source or sent, sent
                 if slot == source.index and attempts < 3 and time.monotonic() >= next_attempt:
                     attempts += 1
                     sent = self.send_key(target.index + 1, down_time=down_time) or sent
                     next_attempt = time.monotonic() + switch_retry_interval()
+                    if mornye_handoff and attempts == 2:
+                        # Keep one retry after aerial recovery even when the air indicator is hidden.
+                        next_attempt = max(next_attempt, deadline - 1.5)
             previous_slot = slot
             self.next_frame()
         return False, sent
@@ -966,8 +973,7 @@ class BaseCombatTask(CombatCheck):
         from src.char.ShoreKeeper import ShoreKeeper
         start = time.monotonic()
         deadline = start + self.switch_char_time_out
-        airborne_mornye = (current_char.char_name == 'char_moning'
-                          and getattr(current_char, 'on_air', lambda: False)())
+        mornye_handoff = current_char.char_name == 'char_moning'
         next_attempt = start
         attempts = 0
         previous_slot = None
@@ -1016,7 +1022,7 @@ class BaseCombatTask(CombatCheck):
                     if self.send_key(switch_to.index + 1):
                         attempts += 1
                     next_attempt = time.monotonic() + switch_retry_interval()
-                    if airborne_mornye and attempts == 2:
+                    if mornye_handoff and attempts == 2:
                         # The aerial attack can still be recovering after the first two taps.
                         next_attempt = max(next_attempt, deadline - 1.5)
             self.next_frame()
@@ -1214,7 +1220,8 @@ class BaseCombatTask(CombatCheck):
         if (self._in_combat or confirmed_recently) and count == len(self.chars) == 3 and len(weak_portraits) == 1:
             index, = weak_portraits
             cached = self.chars[index]
-            if (cached is not None and cached.confidence >= 0.92
+            cache_confidence = 0.88 if confirmed_recently else 0.92
+            if (cached is not None and cached.confidence >= cache_confidence
                     and all(old is not None and new.confidence >= 0.88 and new.char_name == old.char_name
                             for old, new in zip(self.chars, chars) if new.index != index)):
                 # An obscured portrait during a switch does not clear the known team code.

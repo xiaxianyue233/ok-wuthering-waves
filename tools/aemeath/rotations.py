@@ -753,6 +753,872 @@ def recover_qingxiao_opener_heavy(archive, filename, source):
 ''')
 
 
+def recover_qingxiao_held_entry(archive, filename, source):
+    if archive != 'Denia_Mornye_Qingxiao_伊织x_1.0.0.zip' or filename != 'Denia.py':
+        return source
+    start = source.index('            # A preheld Z1')
+    end = source.index('        else:\n            self._until(lambda: self._label(label), cap', start)
+    source = source[:start] + '''            # A valid entry hold can already be in Z1 or its follow-up.
+            # A stable normal glyph after the intro allows one bounded reset.
+            successor = 0
+            normal_since = None
+            h1_frames = 0
+            recovery_attacks = 0
+            recovering = False
+            start = time.monotonic()
+            next_attack = start
+            while time.monotonic()-start < cap:
+                now = time.monotonic()
+                visible, index, count = self._hud()
+                if visible and count == 3 and index != self.cur.index:
+                    raise AxisFault(tag + ' ready: lost on-field Qingxiao')
+                on_field = visible and count == 3 and index == self.cur.index
+                h1 = on_field and self._label(label)
+                h1_frames = h1_frames + 1 if h1 else 0
+                if h1_frames >= (self.FRAME_CONFIRM if recovering else 1):
+                    break
+                h2 = on_field and self._label(Labels.qingxiao_h2)
+                enhanced = on_field and qing_enhanced_normal_visible(self.task.frame)
+                successor = successor+1 if h2 or enhanced else 0
+                if successor >= self.FRAME_CONFIRM:
+                    self._mark(tag, acknowledgement=('H2-successor' if h2 else
+                                                     'enhanced-normal-successor'))
+                    if keep_held and not self._holding:
+                        self.task.mouse_down()
+                        self._holding = True
+                    elif not keep_held:
+                        self._release()
+                    return
+                if fill and on_field and not (h1 or h2 or enhanced) and qing_normal_visible(self.task.frame):
+                    if normal_since is None:
+                        normal_since = now
+                    if not recovering and now-normal_since >= .75:
+                        self._release()
+                        recovering = True
+                        next_attack = now + self.A_INTERVAL
+                        self._mark(tag+'-entry-recovery', input='release-stale-hold')
+                    elif (recovering and recovery_attacks < 4 and now >= next_attack
+                          and now-normal_since >= self.A_INTERVAL):
+                        self._attack()
+                        recovery_attacks += 1
+                        next_attack = now + self.A_INTERVAL
+                        self._mark(tag+'-entry-recovery', input='normal', attempt=recovery_attacks)
+                else:
+                    normal_since = None
+                self._fast_tick()
+            else:
+                raise AxisFault(tag+' ready: no H1 or H2/enhanced-normal successor during held entry')
+''' + source[end:]
+    return replace(source, '''        if already_held:
+            if not self._holding:
+                raise AxisFault(tag + ': expected continuous held A')
+        else:
+            self.task.mouse_down()
+            self._holding = True
+        self._mark(tag + '-input')
+''', '''        if not self._holding:
+            if already_held and label != Labels.qingxiao_h1:
+                raise AxisFault(tag + ': expected continuous held A')
+            self.task.mouse_down()
+            self._holding = True
+        self._mark(tag + '-input')
+''')
+
+
+def recover_mornye_airborne_handoff(archive, filename, source):
+    if archive != 'Denia_Mornye_Qingxiao_伊织x_1.0.0.zip' or filename != 'Denia.py':
+        return source
+    start = source.index('    def _morn_intro_z2(')
+    end = source.index('    def _morn_pair_inputs(', start)
+    heavy = source[start:end]
+    heavy = replace(heavy, '''        armed_peak = None
+''', '''        armed_peak = None
+        field_frames = 0
+        full_frames = 0
+        regripped = False
+''')
+    heavy = replace(heavy, '''                fill = self._morn_fill(mor, True)
+''', '''                on_field = self.task._combat_team_slot() == mor.index
+                field_frames = field_frames + 1 if on_field else 0
+                fill = self._morn_fill(mor, True)
+                ready = (on_field and now-start >= 1.5 and not regripped
+                         and mor.on_air() and self._morn_full(mor, True))
+                full_frames = full_frames + 1 if ready else 0
+                if full_frames >= self.FRAME_CONFIRM:
+                    # Replace an entry press swallowed during intro recovery.
+                    self._release()
+                    self.task.mouse_down()
+                    self._holding = True
+                    regripped = True
+                    self._mark('Mornye-Z2-retry', input='regrip-after-confirmed-full')
+''')
+    heavy = replace(heavy, '''            raise AxisFault('Mornye intro heavy post-E resource/state transition not observed')
+''', '''            if field_frames >= self.FRAME_CONFIRM:
+                # E is already confirmed. Let the caller perform the planned
+                # switch without crediting the unconfirmed heavy.
+                self._mark('Mornye-Z2-unconfirmed', action='continue-to-Denia',
+                           regripped=regripped, resource_peak=armed_peak, fill=fill)
+                return
+            raise AxisFault('Mornye intro heavy post-E resource/state transition not observed')
+''')
+    source = source[:start] + heavy + source[end:]
+    switch_start = source.index('    def _switch(self,')
+    switch_end = source.index('    def _switch_denia_r1(', switch_start)
+    handoff = source[switch_start:switch_end]
+    handoff = replace(handoff, '''        next_key = start
+''', '''        next_key = start
+        airborne_mornye = source.name == 'Mornye' and source.on_air()
+''')
+    handoff = replace(handoff, '''                next_key = time.monotonic() + switch_retry_interval()
+''', '''                next_key = time.monotonic() + switch_retry_interval()
+                if airborne_mornye and attempts == 2:
+                    next_key = max(next_key, start + self.LIMIT['switch'] - 1.5)
+''')
+    return source[:switch_start] + handoff + source[switch_end:]
+
+
+def keep_qingxiao_echo_relay_moving(archive, filename, source):
+    if archive != 'Denia_Mornye_Qingxiao_伊织x_1.0.0.zip' or filename != 'Denia.py':
+        return source
+    start = source.index('    def _buffer_outro_echo(')
+    end = source.index('    def _commit_switch(', start)
+    buffer = source[start:end]
+    buffer = replace(buffer, 'def _buffer_outro_echo(self, source):',
+                     'def _buffer_outro_echo(self, source, relay=False):')
+    buffer = replace(buffer, "        while time.monotonic() - start < self.LIMIT['outro_Q']:",
+                     "        limit = .65 if relay else self.LIMIT['outro_Q']\n"
+                     "        while time.monotonic() - start < limit:")
+    buffer = replace(buffer, '                if now-last_key >= self.FAST_REPEAT:',
+                     '                if now-last_key >= self.FAST_REPEAT and (not relay or presses < 3):')
+    buffer = replace(buffer, """        raise AxisFault(f'{source.name} outro Q: no confirmed echo CD after {presses} inputs '
+                        f'in {self.LIMIT["outro_Q"]:.2f}s')
+""", """        if relay:
+            return {'presses': presses, 'gap': 0, 'ack': 'not-confirmed',
+                    'wait_ms': round((time.monotonic()-start)*1000, 1)}
+        raise AxisFault(f'{source.name} outro Q: no confirmed echo CD after {presses} inputs '
+                        f'in {limit:.2f}s')
+""")
+    source = source[:start] + buffer + source[end:]
+    return replace(source, '        echo = self._buffer_outro_echo(qing)\n',
+                   '        echo = self._buffer_outro_echo(qing, relay=True)\n')
+
+
+def hand_off_mornye_without_full_concerto(archive, filename, source):
+    if archive != 'Denia_Mornye_Qingxiao_伊织x_1.0.0.zip' or filename != 'Denia.py':
+        return source
+    source = replace(source, '''        if intro:
+            self._until(lambda: self._full_con(source), self.LIMIT['intro_con'],
+                        f'{source.name} concerto for {name}', attack=fill)
+''', '''        intro_timeout = None
+        if intro:
+            try:
+                self._until(lambda: self._full_con(source), self.LIMIT['intro_con'],
+                            f'{source.name} concerto for {name}', attack=fill)
+            except AxisFault as exc:
+                if (source.name != 'Mornye' or name != 'Qingxiao'
+                        or self.task._combat_team_slot() != source.index):
+                    raise
+                intro_timeout = exc
+                prehold = False
+                echo = False
+                self._mark('Mornye-concerto-unconfirmed', action='switch-then-use-built-in')
+''')
+    return replace(source, '''                self._commit_switch(source, target, con_full, start, 2, prehold,
+                                    outro_echo=outro_echo)
+                return
+''', '''                self._commit_switch(source, target, con_full, start, 2, prehold,
+                                    outro_echo=outro_echo)
+                if intro_timeout is not None:
+                    raise intro_timeout
+                return
+''')
+
+
+def confirm_workshop_handoffs(archive, filename, source):
+    if archive == 'Brant_Changli_Lupa_楽山_1.0.0.zip' and filename == 'Changli.py':
+        return confirm_lupa_opener(source)
+    if archive == 'Cantarella_Galbrena_Phrolova_EEEEEEEEdison_1.1.0.zip':
+        if filename in {'Cantarella.py', 'Galbrena.py', 'Phrolova.py'}:
+            return confirm_held_heavy_handoff(source)
+    if archive == '心卜雷_亦_1.0.0.zip' and filename == 'Hsin.py':
+        return confirm_rover_recovery(source)
+    if archive == 'Chisa_Hiyuki_Lucilla_coyomii_1.0.0.zip' and filename == 'Hiyuki.py':
+        return confirm_hiyuki_chisa_lucilla_handoffs(source)
+    if archive == 'Chisa_Suisui_Yangyang__Xuanling_楽山_2.0.0.zip' and filename == 'YangYangSp.py':
+        return confirm_yangyang_macro_switch(source)
+    if archive == 'Mortefi_Suisui_Yangyang__Xuanling_凡衡_1.0.0.zip' and filename == 'YangYangSp.py':
+        source = confirm_yangyang_macro_switch(source)
+        source = replace(source, '秧千穗切人未确认', '秧秧工坊切人未确认')
+        return replace(source, '''        """Wait for a confirmed switch, then preserve the remainder of the authored gap."""
+        source = self.cur if self.cur is not None else self
+''', '''        """Wait for a confirmed switch, then preserve the remainder of the authored gap."""
+        if target is None:
+            self.logger.warning('宏表中的可选切人目标未编入本队，保留当前节奏')
+            return False
+        source = self.cur if self.cur is not None else self
+''')
+    if archive == 'Chixia_Hiyuki_Youhu_楽山_1.0.0.zip' and filename in {'Chixia.py', 'Youhu.py'}:
+        return confirm_hiyuki_return(source)
+    if archive == 'Cartethyia_Ciaccona_Rover_楽山_1.0.1.zip' and filename == 'Cartethyia.py':
+        return confirm_cartethyia_a4_handoff(source)
+    if (archive in {'Cartethyia_Chisa_Ciaccona_宇哥哥_1.0.0.zip', 'Cartethyia_Chisa_Ciaccona_楽山_1.0.0.zip'}
+            and filename == 'Cartethyia.py'):
+        return confirm_cartethyia_macro_tokens(source)
+    if (archive in {'Aemeath_Lynae_Mornye_楽山_1.1.0.zip', 'Aemeath_Lynae_Mornye_楽山_2.0.0.zip'}
+            and filename == 'Mornye.py'):
+        return confirm_mornye_linnai_handoffs(source)
+    if archive in {'2弗维速刷boss_琉璃_1.0.0.zip', 'Chixia_Phrolova_Verina_琉璃_1.0.1.zip'} and filename == 'Verina.py':
+        return confirm_verina_phrolova_handoff(source)
+    if (archive in {'Aemeath_Cartethyia_Denia_なななのです_1.1.0.zip', 'Aemeath_Cartethyia_Denia_なななのです_1.1.1.zip'}
+            and filename == 'Denia.py'):
+        return confirm_denia_combat_end(source)
+    return source
+
+
+def confirm_lupa_opener(source):
+    source = swap_method(source, 'switch_with_lib_preinput', '')
+    source = replace(source, '''            self.open_1_changli(br)
+''', '''            if not self.open_1_changli(br):
+                self.task.abort_rotation('三火开场第一段切人未确认')
+''')
+    source = replace(source, '''        self.press_e_then_switch(self, lu, self.O_CL_E_WINDOW, self.O_CL_E_TO_SWITCH,
+                                 interval=self.O_CL_E_INTERVAL, tag='cl1E')
+''', '''        if not self.press_e_then_switch(self, lu, self.O_CL_E_WINDOW, self.O_CL_E_TO_SWITCH,
+                                        interval=self.O_CL_E_INTERVAL, tag='cl1E'):
+            return False
+''')
+    source = replace(source, '            how = self.open_2_brant(lu)\n            self.open_3_lupa_r(how)\n',
+                     '            self.open_2_brant(br, lu)\n            self.open_3_lupa_r(lu)\n')
+    source = replace(source, '''    def open_2_brant(self, lu):
+''', '''    def open_2_brant(self, br, lu):
+''')
+    start = source.index('        """', source.index('    def open_2_brant'))
+    end = source.index('        self.poking = False', start)
+    source = source[:start] + '''        """Keep Brant's grapple held through the confirmed switch to Lupa."""
+        if not self.task.request_rotation_switch(br, br, .35):
+            self.task.abort_rotation('三火开场船长未在场')
+''' + source[end:]
+    start = source.index('            how = self.switch_with_lib_preinput(')
+    end = source.index('        if fired:\n', start)
+    return source[:start] + '''            if not self.task.request_rotation_switch(br, lu, self.SWITCH_TIME_OUT,
+                                                     self.SWITCH_KEY_DOWN_TIME):
+                self.task.abort_rotation('三火开场船长切露帕未确认')
+            self.handoff(br, lu, False)
+        finally:
+            self.release_attack()
+            self.macro_mark('br2松开A')
+
+    def open_3_lupa_r(self, lu):
+        """Use liberation after Lupa is confirmed, then attempt her enhanced E."""
+        self.poking = False
+        fired = self.fire_lib(lu, tag='lu3R')
+''' + source[end:]
+
+
+def confirm_held_heavy_handoff(source):
+    start = source.index('    def _switch_holding(self, target):')
+    end = source.index('        self.task.in_liberation = False', start)
+    return source[:start] + '''    def _switch_holding(self, target):
+        """Preserve the heavy attack preinput through a confirmed ordinary switch."""
+        tag = self._node or '-'
+        start = time.time()
+        switched = False
+        try:
+            if not self.task.request_rotation_switch(self, self, .35):
+                self.task.abort_rotation(f'{tag}: held attack source not confirmed')
+            if self.is_con_full():
+                self._raw_logger.warning(f'[{tag.upper()}] fallback: framework_switch reason=con_full')
+                return False
+            switched = self.task.request_rotation_switch(self, target, 1.0)
+            if not switched:
+                self.task.abort_rotation(f'{tag}: held attack destination not confirmed')
+        finally:
+            if not switched:
+                self.task.mouse_up()
+''' + source[end:]
+
+
+def confirm_rover_recovery(source):
+    source = swap_method(source, 'lei_force_main', '''    def lei_force_main(self, tag='战斗结束'):
+        if not self.LEI_MAIN_ON_COMBAT_END:
+            return False
+        return self.force_switch(self.teammate('Rover'), tag, wait=self.LEI_MAIN_WAIT)
+''')
+    source = swap_method(source, 'force_switch', '''    def force_switch(self, target, tag, wait=None):
+        if target is None:
+            return False
+        source = self.cur if self.cur is not None else self
+        wait = self.FORCE_SWITCH_WAIT if wait is None else wait
+        if not self.task.request_rotation_switch(source, target, wait, self.SWITCH_KEY_DOWN_TIME):
+            self.logger.warning(f'{tag}: {target.name}未确认到场')
+            return False
+        if source is not target:
+            self.handoff(source, target, False)
+        self.macro_mark(f'>{target.name[:3]}(确认)')
+        return True
+''')
+    source = swap_method(source, 'switch_or_force', '''    def switch_or_force(self, target, tag, **kw):
+        if self.quick_switch(target, **kw) or self.force_switch(target, tag):
+            return True
+        self.task.abort_rotation(f'{tag}: 雷主未确认到场')
+''')
+    return replace(source, '''        # 【切人失败不再放弃整圈】(用户 2026-10-08): 改成"正常切 -> 不行就按时间强切继续"。
+        # 抛 MacroBroken 会让整圈重来, 重开时人还在卜灵身上 -> 又攒卦又重击 -> 被电。
+''', '''        # 重试仍未确认雷主到场时，由内置轴接管本场。
+''')
+
+
+def confirm_hiyuki_chisa_lucilla_handoffs(source):
+    start = source.index('        self.task.next_frame()\n', source.index('    def axis_switch('))
+    end = source.index('        if source is target:', start)
+    source = source[:start] + '''        self.task.next_frame()
+        slot = self.task._combat_team_slot()
+        source = self.task.chars[slot] if slot is not None else self.task.get_current_char()
+        if not self.task.request_rotation_switch(source, source, self.SWITCH_TIMEOUT):
+            self.task.abort_rotation(f'CHL: source before {target.name} was not confirmed')
+''' + source[end:]
+    start = source.index('        # 普通切人也可能自然触发变奏', start)
+    end = source.index('                source.switch_out(con_full=con_full)', start)
+    source = source[:start] + '''        deadline = time.monotonic() + self.SWITCH_TIMEOUT
+        next_send = 0.0
+        previous_slot = source.index
+        sent = False
+        attempts = 0
+        con_full = False
+        while time.monotonic() < deadline:
+            self.task.next_frame()
+            slot = self.task._combat_team_slot()
+            if sent and slot == target.index == previous_slot:
+''' + source[end:]
+    start = source.index('            if intro and switch_sent and not inside:', start)
+    end = source.index('\n    def ', start)
+    source = source[:start] + '''            if slot == source.index == previous_slot and attempts < 3 and time.monotonic() >= next_send:
+                if attack_handoff is not None:
+                    send_at, release_attack = attack_handoff[:2]
+                    if len(attack_handoff) > 2:
+                        attack_handoff[2](send_at)
+                    else:
+                        self.axis_wait(max(0.0, send_at - time.time()), combat_check=False)
+                    self.task.next_frame()
+                    slot = self.task._combat_team_slot()
+                    if slot != source.index:
+                        self.task.abort_rotation(f'CHL: source changed before switching to {target.name}')
+                con_full = self.axis_con_full(source)
+                sent_at = time.time()
+                sent = self.task.send_key(target.index + 1) or sent
+                attempts += 1
+                next_send = time.monotonic() + switch_retry_interval()
+                if attack_handoff is not None:
+                    release_attack(sent_at)
+                    attack_handoff = None
+            previous_slot = slot
+        self.task.abort_rotation(f'CHL: switch from {source.name} to {target.name} was not confirmed')
+''' + source[end:]
+    source = replace(source, '''                # 预输入按住 E：以"到场"为起点排定松手时刻；松手可以发生在入场冻结内部。
+                release_at = None
+                if (preinput_hold is not None
+                        and getattr(self.task, '_chl_lucila_e_hold_key', None)):
+                    release_at = arrive_at + float(preinput_hold)
+                    self.axis_mark(f'switch pre-input E held; release at arrive+{preinput_hold:.2f}s')
+''', '''                release_at = None
+                if preinput_hold is not None:
+                    self.axis_key_hold_begin(target.get_resonance_key(), '05 Lucilla arrival E')
+                    release_at = time.time() + float(preinput_hold)
+''')
+    source = replace(source, '''        if (self.LUCILA_E_PREINPUT
+                and not getattr(self.task, '_chl_lucila_e_hold_key', None)
+                and not getattr(self.task, '_chl_lucila_e_preinput_done', False)):
+            self.axis_key_hold_begin(chisa.get_resonance_key(), '04 Chisa enhanced E')
+''', '')
+    source = replace(source, '''        # E预输入由axis_switch按到场时刻安排释放，不在此重复按下。
+        hold = None
+        if (self.LUCILA_E_PREINPUT
+                and getattr(self.task, '_chl_lucila_e_hold_key', None)):
+            hold = self.LUCILA_E_HOLD
+            self.axis_mark(f'05 switch to Lucilla with E held; release at arrive+{hold:.2f}s')
+''', '''        hold = self.LUCILA_E_HOLD if self.LUCILA_E_PREINPUT else None
+''')
+    source = replace(source, '''            from src.task.BaseCombatTask import NotInCombatException
+            if isinstance(exc, NotInCombatException):
+''', '''            from src.task.BaseCombatTask import NotInCombatException, RotationHandoffFailed
+            if isinstance(exc, (NotInCombatException, RotationHandoffFailed)):
+''')
+    source = replace(source, '''        inside, index, _ = self.task.in_team()
+        if not inside or index != char.index:
+            return None
+        char.current_con = 0
+''', '''        if self.task._combat_team_slot() != char.index:
+            return None
+        char.current_con = 0
+''')
+    # A masked HUD has no concerto reading. Wait without sending filler A.
+    source = replace(source, '''            self.axis_recovery_check()
+            if lucilla_heavy:
+''', '''            self.axis_recovery_check()
+            if con is None:
+                self.axis_wait(0.03)
+                continue
+            if lucilla_heavy:
+''')
+    return 'from src.combat.InputPacing import switch_retry_interval\n\n' + source
+
+
+def confirm_hiyuki_return(source):
+    source = replace(source, 'RETURN_KEY_INTERVAL = 0.12\n', '')
+    return swap_method(source, 'return_to_hiyuki', '''def return_to_hiyuki(char):
+    task = char.task
+    hiyuki = next((member for member in task.chars
+                   if member is not None and member.char_name == HIYUKI_NAME), None)
+    if not task.request_rotation_switch(char, hiyuki, RETURN_TIMEOUT):
+        task.abort_rotation(f'{char}: 绯雪未确认到场')
+    char.switch_out(con_full=False)
+    hiyuki.is_current_char = True
+    hiyuki.has_intro = hiyuki.has_sub_dps_intro = False
+    hiyuki.last_switch_in_time = time.time()
+    return True
+''')
+
+
+def confirm_cartethyia_a4_handoff(source):
+    source = swap_method(source, 'wait_sword2', '''    def wait_sword2(self, cap=None, tag='神权剑'):
+        cap = self.SWORD2_POLL_CAP if cap is None else cap
+        start = time.monotonic()
+        next_click = start
+        previous_slot = self.index
+        absent_seen = False
+        sword_frames = 0
+        while time.monotonic() - start < cap:
+            self.task.next_frame()
+            slot = self.task._combat_team_slot()
+            now = time.monotonic()
+            if slot == self.index == previous_slot:
+                if not self.sword2_probe():
+                    absent_seen = True
+                    sword_frames = 0
+                elif absent_seen and now - start >= self.SWORD2_MIN_A:
+                    sword_frames += 1
+                    if sword_frames >= 2:
+                        self.macro_mark(f'{tag}(出,{now-start:.2f}s)')
+                        return True
+                if not sword_frames and now >= next_click:
+                    self.click()
+                    next_click = now + self.A_INTERVAL
+            else:
+                sword_frames = 0
+                absent_seen = False
+            previous_slot = slot
+        self.macro_mark(f'{tag}(未确认)')
+        return False
+''')
+    return swap_method(source, 'switch_on_a4_launch', '''    def switch_on_a4_launch(self, target, cap=None, tag='A4交棒'):
+        """Hand off before Rover's aerial sequence, with a grounded recovery if needed."""
+        if not self.task.request_rotation_switch(self, self, .35):
+            self.task.abort_rotation(f'{tag}: 卡提希娅未确认在场')
+        con_full = bool(self.is_con_full())
+        launched = self.wait_sword2(cap=cap)
+        self.macro_wait(self.CART_A4_SWORD_TO_SWITCH)
+        if not self.quick_switch(target, assume_con=con_full, click_during=False):
+            self.task.abort_rotation(f'{tag}: 风主未确认到场')
+        if not launched:
+            self.rover_needs_lift = True
+            self.macro_mark(f'{tag}: 风主自行升空')
+        return True
+''')
+
+
+def confirm_verina_phrolova_handoff(source):
+    start = source.index('    def switch_next_char(')
+    end = source.index('        if target_char is not None:', start)
+    source = source[:end] + '''        if target_char is not None:
+            has_intro = free_intro or self.is_con_full()
+            if not self.task.request_rotation_switch(self, target_char, 2.0, .05):
+                self.task.abort_rotation(f'维里奈切{target_char.name}未确认')
+            self.task.in_liberation = False
+            self.task._apply_intro_flags(self, target_char, has_intro)
+            self.switch_out(con_full=has_intro)
+            target_char.is_current_char = True
+            now = time.time()
+            target_char.last_switch_in_time = now
+            if has_intro:
+                self.last_outro_time = now
+                self.task.add_freeze_duration(now, target_char.intro_motion_freeze_duration, -100)
+            if post_action is not None:
+                post_action()
+            return
+
+''' + source[source.index('        super().switch_next_char(', end):]
+    return source
+
+
+def confirm_denia_combat_end(source):
+    return swap_method(source, 'on_combat_end', '''    def on_combat_end(self, chars):
+        """Leave Aemeath on field for the next opener after a confirmed switch."""
+        aemeath = self.aemeath()
+        if aemeath is None:
+            return super().on_combat_end(chars)
+        if not self.task.request_rotation_switch(self, aemeath, 2.0):
+            self.logger.warning('combat end, return to Aemeath unconfirmed')
+            return
+        self.is_current_char = False
+        aemeath.is_current_char = True
+        self.logger.info('combat end, confirmed return to Aemeath')
+''')
+
+
+def confirm_cartethyia_macro_tokens(source):
+    source = replace(source, 'def press_down(self, token, char_by_token):',
+                     'def press_down(self, token, char_by_token, switch_hold=.04):')
+    start = source.index('        elif token in SWITCH_TOKENS:', source.index('    def press_down('))
+    end = source.index('        else:\n', start)
+    source = source[:start] + '''        elif token in SWITCH_TOKENS:
+            target = char_by_token.get(token)
+            source = self.cur if self.cur is not None else self
+            if not self.task.request_rotation_switch(source, target, 2.0, switch_hold):
+                self.task.abort_rotation(f'卡夏千切人未确认 {token}')
+            if target is not source:
+                self.handoff(source, target)
+            return
+''' + source[end:]
+    start = source.index('        elif token in SWITCH_TOKENS:', source.index('    def press_up('))
+    end = source.index('        else:\n', start)
+    source = source[:start] + '''        elif token in SWITCH_TOKENS:
+            return
+''' + source[end:]
+    source = replace(source, '''        self.press_down(token, chars)
+        self.macro_wait(max(hold, self.MIN_KEY_HOLD))
+        self.press_up(token, chars)
+''', '''        hold = max(hold, self.MIN_KEY_HOLD)
+        self.press_down(token, chars, switch_hold=hold)
+        if token in SWITCH_TOKENS:
+            self.sleep_until(down + hold)
+        else:
+            self.macro_wait(hold)
+        self.press_up(token, chars)
+''')
+    return replace(source, '''            self.press_down(token, chars)
+            worst = max(worst, lag)
+''', '''            self.press_down(token, chars, switch_hold=max(self.MIN_KEY_HOLD, up_at - down_at))
+            if token in SWITCH_TOKENS:
+                t0 += max(0.0, time.perf_counter() - (down_at + hold + gap))
+            worst = max(worst, lag)
+''')
+
+
+def confirm_mornye_linnai_handoffs(source):
+    start = source.index('    def send_lib_until_animation(')
+    end = source.index('\n    def ', start + 1)
+    liberation = source[start:end]
+    first = liberation.index('            in_team = self.task.in_team()[0]')
+    last = liberation.index('            # 【发一阵还没出去', first)
+    liberation = liberation[:first] + '''            slot = self.task._combat_team_slot()
+            if slot != char.index:
+                if slot is not None:
+                    return False
+                if sent and seen_hud and not self.task.in_team()[0]:
+                    return True
+                self.task.next_frame()
+                continue
+            seen_hud = True
+''' + liberation[last:]
+    source = source[:start] + liberation + source[end:]
+    source = swap_method(source, 'mornye_r_rise_into_linnai_r', '''    def mornye_r_rise_into_linnai_r(self, linnai, send_r=True, pre_wait=None,
+                                    already_holding=False, hold_through_lib=False,
+                                    lib_after_switch=False, switch_to=None,
+                                    click_with_r=False):
+        """Preserve the heavy preinput and use Lynae's R after confirmed arrival."""
+        complete = False
+        try:
+            if not self.task.request_rotation_switch(self, self, self.RISE_SWITCH_TIME_OUT):
+                self.task.abort_rotation('爱琳莫开场：莫宁未确认在场')
+            started = time.time()
+            if send_r:
+                if not self.send_lib_until_animation(self, tag='morR', click=click_with_r):
+                    self.task.abort_rotation('爱琳莫开场：莫宁解放未确认')
+                self.record_liberation_use()
+                self.macro_wait(self.M_R_TO_PREHOLD)
+            elif pre_wait:
+                self.macro_wait(pre_wait)
+            if not already_holding:
+                self.task.mouse_down()
+                self.holding_attack = True
+            if not self.task.request_rotation_switch(self, linnai, self.RISE_SWITCH_TIME_OUT,
+                                                     self.SWITCH_KEY_DOWN_TIME):
+                self.task.abort_rotation('爱琳莫开场：琳奈未确认到场')
+            self.handoff(self, linnai, False)
+            if not self.send_lib_until_animation(linnai, tag='linR'):
+                self.task.abort_rotation('爱琳莫开场：琳奈解放未确认')
+            linnai.record_liberation_use()
+            if not hold_through_lib:
+                self.release_attack()
+                self.click()
+            if not self.task.request_rotation_switch(linnai, linnai, self.LIB_ANIM_TIME_OUT):
+                self.task.abort_rotation('爱琳莫开场：琳奈解放后未确认在场')
+            self.add_freeze_duration(started, time.time() - started)
+            complete = True
+            return True
+        finally:
+            if not complete:
+                self.release_attack()
+''')
+    source = swap_method(source, 'mornye_burst_into_linnai', '''    def mornye_burst_into_linnai(self, linnai):
+        """Use R and Q on Mornye, then hand off after the animation."""
+        try:
+            if not self.task.request_rotation_switch(self, self, self.LOOP_BURST_TIME_OUT):
+                self.task.abort_rotation('爱琳莫循环：莫宁未确认在场')
+            started = time.time()
+            if self.send_lib_until_animation(self, tag='morR'):
+                self.record_liberation_use()
+                if not self.task.request_rotation_switch(self, self, self.LIB_ANIM_TIME_OUT):
+                    self.task.abort_rotation('爱琳莫循环：莫宁解放后未确认在场')
+                self.add_freeze_duration(started, time.time() - started)
+            con_full = bool(self.is_con_full())
+            if self.echo_available():
+                self.send_echo_key()
+                self.task.next_frame()
+                if self.task._combat_team_slot() == self.index and self.has_cd('echo'):
+                    self.record_echo_use()
+            if not self.task.request_rotation_switch(self, linnai, self.LOOP_BURST_TIME_OUT,
+                                                     self.SWITCH_KEY_DOWN_TIME):
+                self.task.abort_rotation('爱琳莫循环：琳奈未确认到场')
+            self.handoff(self, linnai, con_full)
+            self.macro_mark(f'>Lin{"^" if con_full else ""}')
+            return True
+        finally:
+            self.release_attack()
+''')
+    if '    def v6_linnai_r_then_back(' not in source:
+        return source
+    source = swap_method(source, 'v6_linnai_r_then_back', '''    def v6_linnai_r_then_back(self, linnai):
+        """Carry Mornye's held attack through the switch, then use Lynae's R."""
+        try:
+            if not self.task.request_rotation_switch(self, linnai, self.RISE_SWITCH_TIME_OUT,
+                                                     self.SWITCH_KEY_DOWN_TIME):
+                self.task.abort_rotation('爱琳莫开场：琳奈未确认到场')
+            self.handoff(self, linnai, False)
+            self.macro_mark('>Lin')
+            started = time.time()
+            if not self.send_lib_until_animation(linnai, tag='linR'):
+                self.task.abort_rotation('爱琳莫开场：琳奈解放未确认')
+            linnai.record_liberation_use()
+        finally:
+            self.release_attack()
+            self.macro_mark('riseHold_up')
+        # Buffer the follow-up A within Lynae's confirmed liberation animation.
+        self.click()
+        if not self.task.request_rotation_switch(linnai, self, self.LIB_ANIM_TIME_OUT,
+                                                 self.SWITCH_KEY_DOWN_TIME):
+            self.task.abort_rotation('爱琳莫开场：莫宁回场未确认')
+        self.handoff(linnai, self, False)
+        self.v6_linr_end = time.time()
+        self.add_freeze_duration(started, self.v6_linr_end - started)
+        self.macro_mark('linR_end(ok)')
+        return True
+''')
+    return source
+
+
+def confirm_yangyang_macro_switch(source):
+    start = source.index('    def macro_switch(self, target, hold, con_full, gap):')
+    end = source.index('    def run_macro(', start)
+    return source[:start] + '''    def macro_switch(self, target, hold, con_full, gap):
+        """Wait for a confirmed switch, then preserve the remainder of the authored gap."""
+        source = self.cur if self.cur is not None else self
+        entry = time.time()
+        self.switch_key_at = entry
+        soft = entry + hold + gap
+        if not self.task.request_rotation_switch(source, target, hold + gap + self.SWITCH_EXTRA, hold):
+            self.task.abort_rotation(f'秧千穗切人未确认 {source.name}->{getattr(target, "name", "?")}')
+        self.switch_arrived_at = time.time()
+        if target is source:
+            return False
+        self.handoff(source, target, con_full)
+        cost = self.switch_arrived_at - entry
+        late = self.switch_arrived_at - soft
+        self.macro_mark(f'>{target.name[:3]}{"^" if con_full else ""}'
+                        f'({cost:.2f}{f",晚{late:.2f}" if late > 0.05 else ""})')
+        if con_full and self.INTRO_GAP_FROM_ARRIVAL:
+            by_arrival = self.switch_arrived_at + hold + gap - self.SWITCH_NORMAL_LATENCY
+            if by_arrival > soft + 0.02:
+                self.macro_mark(f'入场锁从到场算(+{by_arrival - soft:.2f})')
+                soft = by_arrival
+        left = soft - time.time()
+        if left > 0:
+            self.macro_wait(left)
+        return True
+
+''' + source[end:]
+
+
+def optimize_yangyang_resource_windows(archive, filename, source):
+    if archive != 'Chisa_Suisui_Yangyang__Xuanling_楽山_2.0.0.zip' or filename != 'YangYangSp.py':
+        return source
+    source = replace(source, """        ('E#',     50,  575, '穗E(按到进CD, 紧跟切人会被入场吞)'),
+""", """        ('E1',     50,  575, '穗醒春潮，确认强化图标后释放'),
+""")
+    source = replace(source, """        self.wait_hud_up(tag=f'{tag}前HUD')
+        fired = self.fire_lib(char, tag=tag, window=window)
+""", """        if not self.task.request_rotation_switch(char, char, self.HUD_UP_CAP):
+            self.macro_mark(f'{tag}_未确认在场')
+            return False
+        fired = self.fire_lib(char, tag=tag, window=window)
+""")
+    source = replace(source, """                self.cast_sui_e1(char, tag)
+                char.record_resonance_use()
+""", """                if self.cast_sui_e1(char, tag):
+                    char.record_resonance_use()
+""")
+    start = source.index('    def fill_sui_e1(')
+    end = source.index('    def forte3_full(', start)
+    source = source[:start] + '''    def fill_sui_e1(self, char, tag):
+        deadline = time.monotonic() + self.SUI_E1_FILL
+        previous_slot = None
+        next_click = 0.0
+        while time.monotonic() < deadline:
+            self.task.next_frame()
+            slot = self.task._combat_team_slot()
+            if slot == char.index == previous_slot:
+                if self.sui_e1_lit():
+                    return True
+                if char.forte2_available() or char.forte3_available():
+                    self.macro_mark(f'{tag}已在濯雨时')
+                    return False
+                now = time.monotonic()
+                if now >= next_click:
+                    self.click()
+                    next_click = now + self.SUI_E1_FILL_INTERVAL
+            previous_slot = slot
+            self.macro_wait(0.02)
+        self.macro_mark(f'{tag}强化E未就绪')
+        return False
+
+    def cast_sui_e1(self, char, tag):
+        deadline = time.monotonic() + self.SUI_E1_CAST_CAP
+        next_press = 0.0
+        pressed = False
+        previous_slot = None
+        consumed = 0
+        while time.monotonic() < deadline:
+            self.task.next_frame()
+            slot = self.task._combat_team_slot()
+            if slot == char.index == previous_slot:
+                ready = self.sui_e1_lit()
+                if pressed and not ready and (char.has_cd('resonance') or char.forte2_available()
+                                              or char.forte3_available()):
+                    consumed += 1
+                    if consumed >= 2:
+                        self.macro_mark(f'{tag}强化E出手')
+                        return True
+                else:
+                    consumed = 0
+                now = time.monotonic()
+                if ready and now >= next_press:
+                    char.send_resonance_key(down_time=self.M_E_KEY_DOWN)
+                    pressed = True
+                    next_press = now + 0.18
+            else:
+                consumed = 0
+            previous_slot = slot
+            self.macro_wait(0.02)
+        self.macro_mark(f'{tag}强化E未确认')
+        return False
+
+''' + source[end:]
+    source = replace(source, '''        con_peeked = False
+        for i, (act, hold_ms, gap_ms, _note) in enumerate(table):
+''', '''        con_peeked = False
+        skip_until = 0
+        for i, (act, hold_ms, gap_ms, _note) in enumerate(table):
+            if i < skip_until:
+                continue
+''')
+    return replace(source, """            if act == 'WIN':
+""", """            if self.tight and act == '>YY' and nxt == 'AX' and self.cur is chars['CHI']:
+                # Keep Chisa on field through Xuanwu if this ordinary round trip would arrive late.
+                elapsed = self.time_elapsed_accounting_for_freeze(self.win_t0)
+                attack_hold, attack_gap = table[i + 1][1:3]
+                trip = (attack_hold + attack_gap) / 1000.0 * self.MACRO_SPEED + 0.40
+                if elapsed + hold + gap + trip >= self.YANLAN_XUANWU:
+                    skip_until = i + 3
+                    self.macro_mark(f'烟岚窗口缩短短切({elapsed:.2f}s,千咲留场)')
+                    continue
+            if act == 'WIN':
+""")
+
+
+def retain_yangyang_liuxiang_drain(archive, filename, source):
+    if archive != 'Chisa_Suisui_Yangyang__Xuanling_楽山_2.0.0.zip' or filename != 'YangYangSp.py':
+        return source
+    source = replace(source, '''        skip_until = 0
+        for i, (act, hold_ms, gap_ms, _note) in enumerate(table):
+''', '''        skip_until = 0
+        liuxiang_cleared_before_chisa = False
+        for i, (act, hold_ms, gap_ms, _note) in enumerate(table):
+''')
+    source = replace(source, """            if self.tight and act == '>YY' and nxt == 'AX' and self.cur is chars['CHI']:
+""", """            if self.tight and act == '>CHI' and nxt == 'A~' and self.cur is self:
+                self.task.next_frame()
+                liuxiang_cleared_before_chisa = (self.task._combat_team_slot() == self.index
+                                                and bool(self.yy_ex_read()[0]))
+            if (self.tight and act == '>YY' and nxt == 'AX'
+                    and self.cur is chars['CHI'] and liuxiang_cleared_before_chisa):
+""")
+    return replace(source, '''                self.macro_mark(f'{tag}强化E跳过(回路没满)')
+''', '''                self.macro_mark(f'{tag}跳过强化E')
+''')
+
+
+def preserve_yangyang_yanlan_window(archive, filename, source):
+    if archive != 'Chisa_Suisui_Yangyang__Xuanling_楽山_2.0.0.zip' or filename != 'YangYangSp.py':
+        return source
+    source = replace(source, """            if (self.tight and act == '>YY' and nxt == 'AX'
+                    and self.cur is chars['CHI'] and liuxiang_cleared_before_chisa):
+                # Keep Chisa on field through Xuanwu if this ordinary round trip would arrive late.
+                elapsed = self.time_elapsed_accounting_for_freeze(self.win_t0)
+                attack_hold, attack_gap = table[i + 1][1:3]
+                trip = (attack_hold + attack_gap) / 1000.0 * self.MACRO_SPEED + 0.40
+                if elapsed + hold + gap + trip >= self.YANLAN_XUANWU:
+                    skip_until = i + 3
+                    self.macro_mark(f'烟岚窗口缩短短切({elapsed:.2f}s,千咲留场)')
+                    continue
+""", """            if self.tight and act == '>YY' and nxt == 'AX' and self.cur is chars['CHI']:
+                elapsed = self.time_elapsed_accounting_for_freeze(self.win_t0)
+                attack_hold, attack_gap = table[i + 1][1:3]
+                trip = (attack_hold + attack_gap) / 1000.0 * self.MACRO_SPEED + 0.40
+                if elapsed + hold + gap + trip >= self.YANLAN_XUANWU:
+                    if liuxiang_cleared_before_chisa:
+                        skip_until = i + 3
+                        self.macro_mark(f'烟岚窗口缩短短切({elapsed:.2f}s,千咲留场)')
+                        continue
+                    # Keep the resource-building swap, but do it after Chisa receives Xuanwu.
+                    early = self.YANLAN_MIN - elapsed
+                    if early > 0 and self.task.request_rotation_switch(self.cur, self.cur, self.HUD_UP_CAP):
+                        early = self.YANLAN_MIN - self.time_elapsed_accounting_for_freeze(self.win_t0)
+                        if early > 0:
+                            self.macro_mark(f'千咲留场等翾舞1({early:.2f}s)')
+                            self.macro_wait(early)
+""")
+    source = replace(source, """                        self.win_t0) - (time.time() - self.switch_key_at)))
+""", """                        self.win_t0) - (time.time() - self.switch_arrived_at)))
+""")
+    start = source.index('        # 翾舞1(YANLAN_XUANWU)那一刻场上是谁:')
+    end = source.index('        if not con_full:', start)
+    source = source[:start] + """        # Use each confirmed arrival, including ordinary swaps after the pulse.
+        pulse_actor = next(
+            (who for who, arrives in reversed(self.win_log) if arrives <= self.YANLAN_XUANWU),
+            'YY',
+        )
+        on_chi = game >= self.YANLAN_XUANWU and pulse_actor == 'CHI'
+        arrivals = ', '.join(f'{who}@{arrives:.2f}' for who, arrives in self.win_log)
+        self.macro_mark(f'烟岚窗口({game:.2f}s,翾舞1:推算{pulse_actor})')
+        msg = (f'{tag}: 烟岚窗口 游戏时间 {game:.2f}s (墙钟 {wall:.2f}s; '
+               f'翾舞1 约 {self.YANLAN_XUANWU:.2f}s; 到场 {arrivals})')
+""" + source[end:]
+    return replace(source, """            self.logger.warning(msg + ' — 翾舞1 那一刻场上不是千咲, 烟岚前置没挂在她身上, '
+                                      '秧秧这一轮吃不到烟岚; 看时间轴里哪一格晚了')
+""", """            self.logger.warning(msg + ' — 按到场时间推算，翾舞1 未落在千咲身上')
+""")
+
+
 def optimize_aemeath_team(archive, filename, source):
     if archive != 'Aemeath_Lynae_Mornye_楽山_3.1.0.zip':
         return source
@@ -850,6 +1716,204 @@ def optimize_aemeath_team(archive, filename, source):
             self.try_cycle_liberation()
 ''')
     return source
+
+
+def recover_aemeath_mornye_handoff(archive, filename, source):
+    if archive != 'Aemeath_Lynae_Mornye_楽山_3.1.0.zip':
+        return source
+    if filename == 'Linnai.py':
+        return replace(source, """            if self.is_sending_e or (has_intro and current_char and current_char.char_name in {'char_moning', 'char_moning_new'}):
+""", """            if self.is_sending_e or (current_char and current_char.char_name in {'char_moning', 'char_moning_new'}):
+                # Match the built-in handoff when Mornye has no intro to give.
+""")
+    if filename != 'Mornye.py':
+        return source
+    source = replace(source, """    def do_perform(self):
+        if self.has_intro:
+""", """    def do_perform(self):
+        if self.task.is_retrying_switch(self):
+            self.check_f_on_switch = False
+            return self.switch_next_char()
+        if self.has_intro:
+""")
+    start = source.index('        # if self.heavy_click_forte(')
+    end = source.index('\n    def ', start) + 1
+    return source[:start] + """        judge = next((char for char in self.task.chars if hasattr(char, 'con_both')), None)
+        if judge is not None:
+            judge.con_both_reset()
+
+        def still_active():
+            return self.task._combat_team_slot() == self.index
+
+        def full_concerto():
+            return still_active() and (judge.con_both(self) if judge is not None else self.is_con_full())
+
+        def fill_concerto():
+            if still_active():
+                self.click()
+
+        if self.task.wait_until(full_concerto, post_action=fill_concerto, time_out=1.5):
+            self.current_con = 1
+            self.logger.info(f'mornye con full({getattr(judge, "con_why", "ring")})')
+        else:
+            self.logger.info('mornye concerto wait ended, handing off to Linnai')
+        if still_active():
+            self.click_echo(time_out=0.35)
+
+""" + source[end:]
+
+
+def finish_mornye_workshop_handoffs(archive, filename, source):
+    if archive == 'Denia_Mornye_Qingxiao_伊织x_1.0.0.zip' and filename == 'Denia.py':
+        return tune_qingxiao_mornye_handoffs(source)
+    if archive == 'Aemeath_Lynae_Mornye_来地球这么久，想过家吗？_1.0.0.zip':
+        if filename == 'Mornye.py':
+            source = replace(source, '''        self.task.mouse_down()
+        self.sleep(2)
+''', '''        self.task.mouse_down()
+        try:
+            self.sleep(2)
+        finally:
+            self.task.mouse_up()
+''')
+            source = replace(source, '        self.check_f_on_switch = True\n',
+                             '        self.check_f_on_switch = False\n')
+        return recover_aemeath_mornye_handoff('Aemeath_Lynae_Mornye_楽山_3.1.0.zip', filename, source)
+    if archive in {'Aemeath_Denia_Mornye_绯华永眠_1.0.0.zip',
+                   'Denia_Mornye_Qingxiao_Kexeyna_1.0.2.zip'} and filename == 'Mornye.py':
+        source = replace(source, '    def do_perform(self):\n', '''    def do_perform(self):
+        if self.task.is_retrying_switch(self):
+            self.check_f_on_switch = False
+            return self.switch_next_char()
+''')
+        source = replace(source, '    def on_air_actions(self):\n', '''    def on_air_actions(self):
+        self.check_f_on_switch = False
+''')
+        return replace(source, 'self.click_liberation()', 'self.click_liberation(wait_if_cd_ready=0, input_timeout=0.8, click_f=False)')
+    if archive == 'Lucy_Mornye_Rebecca_楽山_1.0.0.zip' and filename == 'Lucy.py':
+        source = replace(source, '    MOR_CON_CAP = 6.0', '    MOR_CON_CAP = 1.5')
+    if archive == 'Lucy_Mornye_Rebecca_芝士奶酪_1.0.0.zip' and filename == 'Mornye.py':
+        return bound_lucy_mornye_steps(source)
+    if (archive, filename) in {
+        ('Cantarella_Mornye_Phrolova_楽山_1.1.1.zip', 'Phrolova.py'),
+        ('Denia_Mornye_Qingxiao_楽山_1.0.0.zip', 'Denia.py'),
+        ('Denia_Mornye_Qingxiao_楽山_1.0.2.zip', 'Denia.py'),
+        ('Lucy_Mornye_Rebecca_楽山_1.0.0.zip', 'Lucy.py'),
+    }:
+        return replace(source, '''                    next_send = time.monotonic() + max(0.42, self.SWITCH_KEY_INTERVAL)
+''', '''                    next_send = time.monotonic() + max(0.42, self.SWITCH_KEY_INTERVAL)
+                    if source.name == 'Mornye' and attempts == 2:
+                        next_send = max(next_send, start + time_out - 1.5)
+''')
+    return source
+
+
+def tune_qingxiao_mornye_handoffs(source):
+    source = replace(source, """                self._until(lambda: self._full_con(source), self.LIMIT['intro_con'],
+                            f'{source.name} concerto for {name}', attack=fill)
+""", """                con_wait = 1.5 if source.name == 'Mornye' else self.LIMIT['intro_con']
+                self._until(lambda: self._full_con(source), con_wait,
+                            f'{source.name} concerto for {name}', attack=fill)
+""")
+    source = replace(source, "        airborne_mornye = source.name == 'Mornye' and source.on_air()\n",
+                     "        airborne_mornye = source.name == 'Mornye'\n")
+    start = source.index('    def _opener_morn_z1_handoff(')
+    end = source.index('    def _opener_morn_air_ready(', start)
+    handoff = source[start:end]
+    handoff = replace(handoff, '        last_key = -100.0\n', '''        next_key = start
+        attempts = 0
+        camera_buffered = False
+        source_frames = 0
+''')
+    handoff = replace(handoff, '''                if visible and index == target.index:
+                    streak += 1
+                    if streak >= (1 if count >= 3 else 3):
+''', '''                if visible and count == 3 and index == target.index and (camera_buffered or attempts):
+                    streak += 1
+                    if streak >= self.FRAME_CONFIRM:
+''')
+    handoff = replace(handoff, """                if visible and index == mor.index:
+                    con_full = self._full_con(mor)
+                now = time.monotonic()
+                if now-last_key >= self.TIMING['opener_morn_slot_repeat']:
+                    # Retry the slot during R, including a hidden HUD. Never
+                    # pair it with F: Mornye may still own the foreground.
+                    self.task.send_key(str(target.index+1), down_time=self.FAST_DOWN)
+                    last_key = now
+""", """                now = time.monotonic()
+                if visible and count == 3 and index == mor.index:
+                    source_frames += 1
+                    if source_frames >= self.FRAME_CONFIRM and attempts < 3 and now >= next_key:
+                        con_full = self._full_con(mor)
+                        if attempts == 1:
+                            self._release()
+                        self.task.send_key(str(target.index+1), down_time=self.FAST_DOWN)
+                        attempts += 1
+                        next_key = time.monotonic() + switch_retry_interval()
+                else:
+                    source_frames = 0
+                    if not visible and not camera_buffered and not attempts:
+                        self.task.send_key(str(target.index+1), down_time=self.FAST_DOWN)
+                        camera_buffered = True
+                        next_key = time.monotonic() + switch_retry_interval()
+""")
+    return source[:start] + handoff + source[end:]
+
+
+def recover_qingxiao_opening_z2(archive, filename, source):
+    if archive != 'Denia_Mornye_Qingxiao_伊织x_1.0.0.zip' or filename != 'Denia.py':
+        return source
+    start = source.index('    def _opener_morn_e_z2(')
+    end = source.index('    def _opener_morn_jump_a(', start)
+    heavy = source[start:end]
+    heavy = replace(heavy, '        e_confirmed = False\n', '''        e_confirmed = False
+        regripped = False
+        field_frames = 0
+''')
+    heavy = replace(heavy, '''                air = visible and bool(mor.on_air())
+''', '''                on_field = self.task._combat_team_slot() == mor.index
+                field_frames = field_frames + 1 if on_field else 0
+                air = on_field and bool(mor.on_air())
+''')
+    heavy = replace(heavy, '''                if not spent_confirmed and aim_at is None and now >= charge_deadline:
+                    raise AxisFault('Opening Mornye Z2 has no observed charge spend or aiming overlay')
+''', '''                if not spent_confirmed and aim_at is None:
+                    charge_left = charge_deadline - now
+                    if (not regripped and full_frames >= self.FRAME_CONFIRM
+                            and 0.40 < charge_left <= self.LIMIT['mornye_heavy'] - 1.25):
+                        self._release()
+                        self._mouse_release = z_up
+                        self._holding = True
+                        z_down()
+                        regripped = True
+                        self._mark('Mornye-Z2-retry', input='opening-regrip-after-confirmed-full')
+                    if charge_left <= 0:
+                        if field_frames >= self.FRAME_CONFIRM:
+                            self._mark('Mornye-Z2-unconfirmed', action='continue-to-Qingxiao',
+                                       regripped=regripped)
+                            return
+                        raise AxisFault('Opening Mornye Z2 has no observed charge spend or aiming overlay')
+''')
+    return source[:start] + heavy + source[end:]
+
+
+def bound_lucy_mornye_steps(source):
+    source = replace(source, '    CONCERTO_GATE_FILL_TIMEOUT = 10.0', '    CONCERTO_GATE_FILL_TIMEOUT = 2.0')
+    for label in ('P1-3', 'P2-8'):
+        source = replace(source, f"""        if not self._cast_liberation_hud(preinput=True, label='{label} Mornye R'):
+            return
+""", f"""        if not self._cast_liberation_hud(preinput=True, label='{label} Mornye R'):
+            self._safe_mouse_up(state)
+            self.task.abort_rotation('{label} Mornye liberation unconfirmed')
+""")
+    return replace(source, """                label='P2-1 Mornye before E',
+            ):
+                return
+""", """                label='P2-1 Mornye before E',
+            ):
+                self._safe_mouse_up(state)
+                self.task.abort_rotation('P2-1 Mornye concerto unavailable')
+""")
 
 
 def optimize_aemeath_heavy(archive, filename, source):

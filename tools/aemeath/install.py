@@ -14,12 +14,20 @@ from urllib.parse import quote
 from urllib.request import Request, urlopen
 from zipfile import ZIP_DEFLATED, ZipFile
 
-from rotations import (apply_aemeath_guide, ensure_qingxiao_opener_airborne, optimize_aemeath_heavy,
+from rotations import (apply_aemeath_guide, confirm_workshop_handoffs, ensure_qingxiao_opener_airborne,
+                       finish_mornye_workshop_handoffs,
+                       hand_off_mornye_without_full_concerto,
+                       keep_qingxiao_echo_relay_moving, optimize_aemeath_heavy,
                        optimize_aemeath_lib2_cast, optimize_aemeath_lib2_icon,
                        optimize_aemeath_lib2_readiness, optimize_aemeath_team, optimize_attack_switch,
                        optimize_axis_handoffs, optimize_combo_handoffs,
                        optimize_hiyuki_team, optimize_index_switch, optimize_named_switch,
-                       optimize_script, optimize_switches, recover_qingxiao_opener_heavy, stabilize_aemeath_lib2_highlight,
+                       optimize_script, optimize_switches, recover_aemeath_mornye_handoff,
+                       recover_mornye_airborne_handoff,
+                       recover_qingxiao_held_entry, recover_qingxiao_opener_heavy,
+                       recover_qingxiao_opening_z2, stabilize_aemeath_lib2_highlight,
+                       optimize_yangyang_resource_windows, preserve_yangyang_yanlan_window,
+                       retain_yangyang_liuxiang_drain,
                        use_builtin_on_qingxiao_failure)
 
 
@@ -81,14 +89,28 @@ def patch_archive(name, content):
         previous_combo = optimize_combo_handoffs(name, filename, previous_axis)
         previous_airborne = ensure_qingxiao_opener_airborne(name, filename, previous_combo)
         previous_recovery = use_builtin_on_qingxiao_failure(name, filename, previous_airborne)
-        patched = recover_qingxiao_opener_heavy(name, filename, previous_recovery)
+        previous_opener = recover_qingxiao_opener_heavy(name, filename, previous_recovery)
+        previous_entry = recover_qingxiao_held_entry(name, filename, previous_opener)
+        previous_mornye = recover_mornye_airborne_handoff(name, filename, previous_entry)
+        previous_relay = keep_qingxiao_echo_relay_moving(name, filename, previous_mornye)
+        previous_concerto = hand_off_mornye_without_full_concerto(name, filename, previous_relay)
+        previous_workshop = confirm_workshop_handoffs(name, filename, previous_concerto)
+        previous_resources = optimize_yangyang_resource_windows(name, filename, previous_workshop)
+        previous_drain = retain_yangyang_liuxiang_drain(name, filename, previous_resources)
+        previous_yanlan = preserve_yangyang_yanlan_window(name, filename, previous_drain)
+        previous_alm_handoff = recover_aemeath_mornye_handoff(name, filename, previous_yanlan)
+        previous_mornye_review = finish_mornye_workshop_handoffs(name, filename, previous_alm_handoff)
+        patched = recover_qingxiao_opening_z2(name, filename, previous_mornye_review)
         if patched != original:
             compile(patched, filename, 'exec')
             edits[filename] = ({original, previous, previous_switches, previous_handoffs,
                                 previous_attacks, previous_alm, previous_heavy,
                                 previous_icon, previous_cast, previous_ready, previous_guide,
                                 previous_highlight, previous_axis, previous_combo, previous_airborne,
-                                previous_recovery}, patched)
+                                previous_recovery, previous_opener, previous_entry, previous_mornye,
+                                previous_relay, previous_concerto, previous_workshop, previous_resources,
+                                previous_drain, previous_yanlan, previous_alm_handoff,
+                                previous_mornye_review}, patched)
     if not edits:
         return content, edits
     for filename, (_, patched) in edits.items():

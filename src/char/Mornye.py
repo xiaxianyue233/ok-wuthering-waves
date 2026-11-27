@@ -7,11 +7,18 @@ class Mornye(BaseChar):
         super().__init__(*args, **kwargs)
         self.last_heavy = 0
         self.echo_lit_on_air = False
+        self.last_handoff_recovery = None
 
     def do_perform(self):
         if self.task.is_retrying_switch(self):
             # Do not start another skill or refresh her airborne stance while handing off.
             self.check_f_on_switch = False
+            if (self.last_handoff_recovery != self.last_switch_in_time
+                    and self.task.request_rotation_switch(self, self, 0.35)):
+                self.last_handoff_recovery = self.last_switch_in_time
+                self.task.click(key='right')
+                self.sleep(0.25)
+                self.logger.info('Mornye: dodge before retrying the unconfirmed handoff')
             return self.switch_next_char()
         if self.has_intro:
             self.continues_normal_attack(1.33)
@@ -31,14 +38,13 @@ class Mornye(BaseChar):
 
         if self.on_air():
             self.on_air_actions()
-        if self.on_air():
-            self.check_f_on_switch = False
         self.switch_next_char()
 
     def on_air(self):
         return self.has_long_action2()
 
     def on_air_actions(self):
+        self.check_f_on_switch = False
         self.echo_lit_on_air = False
         self.logger.debug("on_air start attacking")
         start = time.time()
@@ -50,29 +56,29 @@ class Mornye(BaseChar):
                 self.logger.debug("Detected an elbow strike, attempting to reset.")
                 self.task.wait_until(lambda: not self.detect_elbow_strike(),
                                      post_action=lambda: self.continues_right_click(0.05), time_out=1.5)
-            self.click_liberation()
+            self.click_liberation(wait_if_cd_ready=0, input_timeout=0.8, click_f=False)
             if self.on_air() and self.is_mouse_forte_full():
                 self.logger.debug("mouse forte full, heavy attack")
                 if self.heavy_click_forte(
                         check_fun=lambda: self.is_mouse_forte_full() and not self.detect_elbow_strike()):
                     if self.detect_elbow_strike():
                         continue
-                    # 协奏未满则先普攻补满（最多 2s），仍不满再放声骸
-                    if not self.task.wait_until(lambda: self.is_con_full(), time_out=1.5):
-                        fill_start = time.time()
-                        while not self.is_con_full() and time.time() - fill_start < 2 and self.on_air():
-                            self.continues_normal_attack(0.5)
-                            if self.detect_elbow_strike():
-                                break
-                        if not self.is_con_full():
-                            self.click_echo(duration=0.2)
+                    # Once the charged attack has landed, spend only one short window on concerto.
+                    if not self.task.wait_until(self.is_con_full, post_action=self.fill_airborne_concerto,
+                                                time_out=1.5):
+                        if self.task._combat_team_slot() == self.index:
+                            self.click_echo(time_out=0.35)
                     self.last_heavy = time.time()
-                    self.check_f_on_switch = False
                     break
             self.click_resonance()
             self.click()
             self.sleep(0.01)
         self.logger.debug("finished attacking on_air")
+
+    def fill_airborne_concerto(self):
+        if (self.task._combat_team_slot() == self.index and self.on_air()
+                and not self.detect_elbow_strike()):
+            self.click()
 
     def not_on_air_actions(self):
         self.logger.debug("not on_air start attacking")

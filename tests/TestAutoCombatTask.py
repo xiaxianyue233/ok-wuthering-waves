@@ -123,6 +123,35 @@ class TestAutoCombatTask(unittest.TestCase):
 
         self.task.send_key.assert_called_once_with(2, down_time=0.04)
 
+    def test_direct_mornye_switch_tries_again_after_recovery(self):
+        self.seed_workshop_team()
+        target, _, mornye = self.task.chars
+        self.task.in_team.side_effect = [(True, 2, 3)] * 6 + [(True, 0, 3)] * 2
+        now = [100.0]
+        sent_at = []
+        frames = iter([100.05, 100.2, 100.55, 101.0, 103.5, 103.6, 103.7])
+        self.task.send_key = Mock(side_effect=lambda *args, **kwargs: sent_at.append(now[0]) or True)
+        self.task.next_frame = Mock(side_effect=lambda: now.__setitem__(0, next(frames)))
+
+        with patch('src.task.BaseCombatTask.time.monotonic', side_effect=lambda: now[0]), \
+                patch('src.task.BaseCombatTask.switch_retry_interval', return_value=0.45):
+            self.assertTrue(self.task.request_rotation_switch(mornye, target, 5.0))
+
+        self.assertEqual(sent_at, [100.05, 100.55, 103.5])
+
+    def test_confirmed_short_switch_refreshes_workshop_deadline_between_samples(self):
+        source = self.seed_workshop_team()
+        target = self.task.chars[1]
+        self.task._workshop_watch = (0, 0, 1, 24)
+        self.task.in_team.side_effect = [(True, slot, 3) for slot in (0, 0, 1, 1)]
+        self.task.send_key = Mock(return_value=True)
+        self.task.next_frame = Mock()
+
+        with patch('src.task.BaseCombatTask.time.monotonic', return_value=23.8):
+            self.assertTrue(self.task.request_rotation_switch(source, target, 1))
+
+        self.assertEqual(self.task._workshop_watch[:3], (1, 1, 23.8))
+
     def test_aborted_rotation_keeps_combat_context(self):
         current = self.seed_combat()
         self.task.next_frame = Mock()
@@ -234,11 +263,17 @@ class TestAutoCombatTask(unittest.TestCase):
         mornye.switch_next_char = Mock()
         mornye.on_air_actions = Mock()
         mornye.not_on_air_actions = Mock()
+        mornye.sleep = Mock()
+        self.task.request_rotation_switch = Mock(return_value=True)
+        self.task.click = Mock()
         self.task._unconfirmed_switch = (2, 0)
 
         mornye.do_perform()
+        mornye.do_perform()
 
-        mornye.switch_next_char.assert_called_once_with()
+        self.assertEqual(mornye.switch_next_char.call_count, 2)
+        self.task.request_rotation_switch.assert_called_once_with(mornye, mornye, 0.35)
+        self.task.click.assert_called_once_with(key='right')
         mornye.on_air_actions.assert_not_called()
         mornye.not_on_air_actions.assert_not_called()
         self.assertFalse(mornye.check_f_on_switch)
@@ -344,6 +379,7 @@ class TestAutoCombatTask(unittest.TestCase):
         self.task.next_frame = Mock()
         known = [BaseChar(self.task, index, char_name=name, confidence=0.95)
                  for index, name in enumerate(('first', 'second', 'third'))]
+        known[0].confidence = 0.90
         weak_first = BaseChar(self.task, 0, char_name='wrong_first', confidence=0.62)
         weak_second = BaseChar(self.task, 0, char_name='wrong_second', confidence=0.69)
         replacement = BaseChar(self.task, 0, char_name='replacement', confidence=0.93)

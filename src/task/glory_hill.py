@@ -59,24 +59,49 @@ def hand_headers(image, header_y=825):
     """Return top-border centers and heights. A partially obscured row is rejected."""
     left, right = 105, 1495
     candidates = []
+    staggered = []
+
+    def complete_row(centers):
+        return (abs(centers[0] + centers[-1] - WIDTH) <= 9
+                and all(157 <= b - a <= 168 for a, b in zip(centers, centers[1:])))
+
     for y in range(header_y, header_y + 10):
         bright = image[y, left:right].min(axis=1) > 132
         edges = np.flatnonzero(np.diff(np.r_[False, bright, False])).reshape(-1, 2)
+        overlapping = [(left + int(a), int(b - a)) for a, b in edges if 90 <= b - a <= 161]
+        if len(overlapping) >= 7 and 132 <= overlapping[-1][1] <= 161:
+            starts, widths = zip(*overlapping)
+            gaps = [b - a for a, b in zip(starts, starts[1:])]
+            centers = tuple(start + widths[-1] // 2 for start in starts)
+            # Only the last card has its full border visible when the hand overlaps.
+            if (max(gaps) - min(gaps) <= 2 and max(gaps) < 157
+                    and all(abs(gap - width) <= 6 for gap, width in zip(gaps, widths))
+                    and abs(centers[0] + centers[-1] - WIDTH) <= 9):
+                return tuple((center, y) for center in centers)
         runs = [(left + a, b - a) for a, b in edges if 132 <= b - a <= 161]
         if not runs:
             continue
         centers = tuple(int(x + width // 2) for x, width in runs)
+        staggered.extend((center, width, y) for center, (_, width) in zip(centers, runs))
         # In this layout a settled hand is symmetric around the game center.
         # Partial matches also occur just below the top edge of several cards.
-        if abs(centers[0] + centers[-1] - WIDTH) > 9:
-            continue
-        if any(not 157 <= b - a <= 168 for a, b in zip(centers, centers[1:])):
-            continue
-        candidates.append((len(runs), sum(width for _, width in runs), -y, centers))
-    if not candidates:
-        return ()
-    _, _, neg_y, centers = max(candidates)
-    return tuple((x, -neg_y) for x in centers)
+        if complete_row(centers):
+            candidates.append((len(runs), sum(width for _, width in runs), -y, centers))
+    if candidates:
+        _, _, neg_y, centers = max(candidates)
+        return tuple((x, -neg_y) for x in centers)
+
+    # Cards with a highlighted border can enter the width range above the unhighlighted cards.
+    clusters = []
+    for center, width, y in sorted(staggered):
+        if not clusters or center - clusters[-1][0][0] > 4:
+            clusters.append([])
+        clusters[-1].append((center, width, y))
+    strongest = [max(cluster, key=lambda run: (run[1], -run[2])) for cluster in clusters]
+    headers = tuple((center, y) for center, _, y in strongest)
+    if len(headers) > 1 and complete_row(tuple(x for x, _ in headers)):
+        return headers
+    return ()
 
 
 def hand_is_empty(image):
@@ -103,8 +128,12 @@ def damage_pips(image, x, y):
     return sum(10 <= int(stats[i, cv2.CC_STAT_AREA]) <= 60 for i in range(1, count))
 
 
-def occupied_slots(image, header_y=504):
-    # Occupied slots have light card corners above an opaque dark stat header.
+def stat_header_region(x, y):
+    """The 伤害 / 盾 / 耐久 numbers sit in the upper-left block of a card header."""
+    return int(x - .048 * WIDTH), int(y - .040 * HEIGHT), int(x - .004 * WIDTH), int(y - .004 * HEIGHT)
+
+
+def occupied_slots(image, header_y=504):    # Occupied slots have light card corners above an opaque dark stat header.
     # Empty slots show the pale board all the way across that region.
     occupied = []
     for x in SLOTS:
@@ -365,14 +394,15 @@ def choose_ripper_move(board, life=None, deck_count=None, used_turtle=False, pri
         if front_puffer is not None and material:
             return Move('tune', material, front_puffer)
         puffer = first(PUFFER)
-        if puffer and material and board.energy >= 2 and can_deploy and all(
-            not board.occupied[s] for s in RIPPER_FRONT
-        ):
+        if (puffer and material and board.energy >= 2 and can_deploy and front is not None
+                and not board.taunt.intersection(RIPPER_FRONT)):
             return Move('summon', puffer, front)
     rear_base = next((s for s in rear_material if board.stages[s] == 1), None)
     if rear_base is not None:
         base = board.field_names[rear_base]
         material = first(HUNTER, VANGUARD, TURTLE, PUFFER, PUPPET) if base == VANGUARD else first(VANGUARD)
+        if not material and ripper and board.energy >= 4:
+            material = first(TURTLE, HUNTER, PUFFER, PUPPET)
         if material:
             return Move('tune', material, rear_base)
     if back is not None and can_deploy and not rear_material and board.field_names.count(RIPPER) < 2:
@@ -424,16 +454,28 @@ class DuelPlan:
 
 
 RIPPER_PLAN = DuelPlan('双镰坚守（坎特蕾拉）', '双镰坚守', '坎特蕾拉', (263, 278), '适者生存', (1513, 237))
-BRANT_PLAN = replace(RIPPER_PLAN, profile='双镰坚守（布兰特）')
+BRANT_PLAN = replace(RIPPER_PLAN, profile='双镰坚守（布兰特）', doctrine='慢性满足', doctrine_tile=(1411, 237))
 FUSION_PLAN = DuelPlan('冰火调谐（珂莱塔）', '冰火调谐', '珂莱塔', (263, 556), '致命弱点', (1513, 237))
 
+
 # These choices refer to saved decks. They never create or overwrite a deck.
-OPPONENT_PLANS = {'布兰特': BRANT_PLAN, '夏空': FUSION_PLAN, '露帕': RIPPER_PLAN}
+OPPONENT_PLANS = {
+    '布兰特': (BRANT_PLAN, replace(RIPPER_PLAN, profile=BRANT_PLAN.profile), FUSION_PLAN),
+    '夏空': (FUSION_PLAN, RIPPER_PLAN, replace(BRANT_PLAN, profile=RIPPER_PLAN.profile)),
+    '露帕': (RIPPER_PLAN, replace(BRANT_PLAN, profile=RIPPER_PLAN.profile), FUSION_PLAN),
+}
+
+
+def challenge_plans(opponent, current_deck):
+    if opponent in OPPONENT_PLANS:
+        return OPPONENT_PLANS[opponent]
+    plans = (RIPPER_PLAN, FUSION_PLAN)
+    current = next((plan for plan in plans if plan.deck == current_deck), None)
+    return (current, *(plan for plan in plans if plan != current)) if current else ()
 
 
 def challenge_plan(opponent, current_deck):
-    return OPPONENT_PLANS.get(opponent) or next(
-        (plan for plan in (RIPPER_PLAN, FUSION_PLAN) if plan.deck == current_deck), None)
+    return next(iter(challenge_plans(opponent, current_deck)), None)
 
 
 @dataclass(frozen=True)

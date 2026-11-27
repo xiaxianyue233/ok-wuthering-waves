@@ -26,6 +26,7 @@ class TestAbyssRestart(unittest.TestCase):
         task.send_key = Mock()
         task.click = Mock()
         task.next_frame = Mock()
+        task.tr = lambda message: message
         return task
 
     def test_idle_arena_starts_without_opening_menu(self):
