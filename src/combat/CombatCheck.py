@@ -160,7 +160,11 @@ class CombatCheck(BaseWWTask):
 
     def do_check_in_combat(self, target):
         if self.in_liberation:
-            return True
+            if self._last_liberation > 0 and time.time() - self._last_liberation > 10:
+                logger.warning('in_liberation exceeded 10s without clearing, resetting to False')
+                self.in_liberation = False
+            else:
+                return True
         if self._in_combat:
             if self.scene.in_combat() is not None:
                 return self.scene.in_combat()
@@ -297,7 +301,7 @@ class CombatCheck(BaseWWTask):
             return getattr(current_char, 'target_box_short_combat_check', False)
         return False
 
-    def has_target(self, double_check=False):
+    def has_target(self, double_check=False, allow_bear_fix=True):
         if self.is_browser():
             return self.cloud_has_target()
         threshold = 0.6
@@ -311,11 +315,11 @@ class CombatCheck(BaseWWTask):
         if not best:
             best = self.find_best_match_in_box(self.get_box_by_name('target_box_long2'), [has_name, no_name],
                                                threshold=threshold)
-        if not best and self.allow_target_box_short_combat_check() and self.find_best_match_in_box(
-                self.get_box_by_name('target_box_short'), [has_name, no_name], threshold=threshold):
-            return True
+        if not best and self.allow_target_box_short_combat_check():
+            best = self.find_best_match_in_box(
+                self.get_box_by_name('target_box_short'), [has_name, no_name], threshold=threshold)
 
-        if not best:
+        if not best and allow_bear_fix:
             best = self.find_best_match_in_box(self.get_box_by_name(has_name).scale(1.1, 2.0),
                                                [has_name, no_name],
                                                threshold=threshold)

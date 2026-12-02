@@ -1001,10 +1001,18 @@ class BaseChar:
         start = time.time()
         while time.time() - start < 6:
             in_team, current_index, count = self.task.in_team()
+            if not in_team and getattr(self.task, 'use_revive_item_enabled', lambda: False)():
+                if confirm := self.task.find_revive_item_popup():
+                    if not self.task.confirm_revive_item_popup(confirm):
+                        break
+                    continue
             if in_team and current_index != self.index:
                 for char in self.task.chars:
                     if char:
                         char.is_current_char = (char.index == current_index)
+                break
+            if (in_team and getattr(self.task, 'owns_revive_item_config', False)
+                    and self.task.is_slot_known_dead(target_index) and not self.task.can_try_revive_item()):
                 break
             else:
                 self.task.send_key(next_char)

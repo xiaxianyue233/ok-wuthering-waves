@@ -3,7 +3,7 @@ import time
 from ok import TriggerTask, Logger, TaskDisabledException
 from src.char.CharFactory import char_names
 from src.scene.WWScene import WWScene
-from src.task.BaseCombatTask import BaseCombatTask, NotInCombatException, CharDeadException
+from src.task.BaseCombatTask import BaseCombatTask, NotInCombatException, CharDeadException, CharRevivedException
 from src.task.task_icons import task_icon
 
 logger = Logger.get_logger(__name__)
@@ -11,6 +11,7 @@ logger = Logger.get_logger(__name__)
 
 class AutoCombatTask(BaseCombatTask, TriggerTask):
     owns_switch_healer_config = True
+    owns_revive_item_config = True
     _reset_combat_on_run = False
 
     def __init__(self, *args, **kwargs):
@@ -26,12 +27,14 @@ class AutoCombatTask(BaseCombatTask, TriggerTask):
             'Use Liberation': True,
             'Check Levitator': True,
             'Switch to Healer before and after Combat': True,
+            'Use Revive Item': True,
         })
         self.config_description = {
             'Auto Target': 'Turn off to enable auto combat only when manually target enemy using middle click',
             'Use Liberation': 'Do not use Liberation in Open World to Save Time',
             'Check Levitator': 'Toggle the levitator and verify if the character is floating',
             'Switch to Healer before and after Combat': 'Better Chance to Keep Character Alive',
+            'Use Revive Item': 'Switch to fallen characters and use a revival item during auto combat',
         }
         self.op_index = 0
         self.char_features_warmed_up = False
@@ -86,6 +89,9 @@ class AutoCombatTask(BaseCombatTask, TriggerTask):
                     self.switch_healer()
                     switched_to_healer = True
                 self.perform_current_char()
+            except CharRevivedException:
+                self.log_info(self.tr('Character revived with item, resuming combat'))
+                continue
             except CharDeadException:
                 self.log_error(self.tr('Characters dead'), notify=True)
                 break
