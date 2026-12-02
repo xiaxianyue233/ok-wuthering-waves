@@ -244,15 +244,22 @@ class RahaiBlocksTask(BaseTask):
             return "replay"
         return None
 
+    def _dismiss_help(self):
+        """Close a mechanic manual; it can slide in after the board is already visible."""
+        help_page = self.ocr(.05, .28, .32, .35, match=re.compile(r"模式|方块"))
+        if not help_page:
+            return False
+        # OCR sometimes drops 确 on the highlighted button.
+        confirm = self.ocr(.41, .88, .59, .95, match=re.compile(r"确?认$"))
+        if confirm:
+            self.click(confirm[0], after_sleep=.5)
+        elif self.ocr(.38, .90, .62, .96, match=re.compile(r"切换至最后一页")):
+            self.click(.75, .805, after_sleep=.5)
+        return True
+
     def _ready_board(self):
         # The first score challenge includes a manual and three guided clicks.
-        help_page = self.ocr(.05, .28, .32, .35, match=re.compile(r"积分模式|奖章模式|数据损坏方块"))
-        if help_page:
-            confirm = self.ocr(.41, .88, .59, .95, match="确认")
-            if confirm:
-                self.click(confirm[0], after_sleep=.5)
-            elif self.ocr(.38, .90, .62, .96, match=re.compile(r"切换至最后一页")):
-                self.click(.75, .805, after_sleep=.5)
+        if self._dismiss_help():
             return False
 
         for region, hint, target in (
@@ -317,7 +324,6 @@ class RahaiBlocksTask(BaseTask):
             if not release_at_target:
                 self.log_warning(f"Placement preview did not match: slot={move.slot}, turns={move.turns}, "
                                  f"row={move.row}, col={move.col}")
-                self.screenshot("rahai_preview_mismatch")
             return release_at_target
         finally:
             if interaction.clickable():
@@ -334,20 +340,29 @@ class RahaiBlocksTask(BaseTask):
     def _play_board(self, interaction):
         misses = 0
         rejected = set()
+        mismatches = 0
+        stagnant = 0  # moves without a board change
+        last_mask = None
         for _ in range(160):
             self.next_frame()
             board = self._playable_board()
             if not board:
-                # Poll for completion while waiting for the board to return. A replay can
-                # reach the stage list before a separate completion wait would start.
                 state = self._completion() or self.wait_until(
-                    lambda: self._completion() or self._playable_board(), time_out=5,
+                    lambda: self._completion() or self._playable_board(), time_out=3,
                 )
                 if isinstance(state, str):
                     return state
-                if not state:
-                    raise ChallengeFailed("棋盘消失，未确认通关。")
-                board = state
+                if state:
+                    board = state
+                else:
+                    if not self._dismiss_help():
+                        self.screenshot("rahai_board_lost")
+                        raise ChallengeFailed("棋盘消失，未确认通关。")
+                    # A manual covered the board; earlier preview misses were caused by it.
+                    self.wait_until(lambda: not self._dismiss_help(), time_out=10)
+                    misses = 0
+                    rejected.clear()
+                    continue
             if not interaction.clickable():
                 raise RuntimeError("Game lost foreground focus; no further moves were sent.")
             move = choose_move(board, excluded=rejected)
@@ -365,7 +380,9 @@ class RahaiBlocksTask(BaseTask):
             expected, lines = clear_lines(board.mask | move.mask, board.fixed)
             self.log_info(f"Rahai Blocks: slot={move.slot + 1}, rotation={move.turns * 90}, "
                           f"cell=({move.row + 1},{move.col + 1}), lines={lines}")
-            self.sleep(.38)
+            self.sleep(.95 if lines else .38)
+            actual = None
+            matched = False
             for _ in range(6 if lines else 4):
                 self.next_frame()
                 # Sample scoring clears during the animation to catch a transient banner.
@@ -373,12 +390,31 @@ class RahaiBlocksTask(BaseTask):
                     return result
                 actual = self._read_board()
                 if actual and actual.mask == expected and actual.fixed == board.fixed:
+                    matched = True
                     break
                 self.sleep(.23)
-            else:
-                if lines and (result := self.wait_until(self._completion, time_out=3)):
-                    return result
-                self.log_warning(f"Rahai Blocks: expected={expected:#018x}, "
-                                 f"actual={hex(actual.mask) if actual else 'unrecognized'}")
-                raise ChallengeFailed("落块后棋盘与预期状态不符。")
+
+            if not matched and lines and (result := self.wait_until(self._completion, time_out=3)):
+                return result
+
+            # clear_lines() keeps fixed tiles after a clear, but some stages clear
+            # them too; the preview matched, so trust the observed board and continue.
+            if not matched:
+                mismatches += 1
+                self.log_warning(
+                    f"Rahai Blocks: prediction missed ({mismatches}x), continuing "
+                    f"from actual board; "
+                    f"expected={expected:#018x}, "
+                    f"actual={hex(actual.mask) if actual else 'unrecognized'}")
+
+            # Only a truly unchanged board means the placement failed.
+            if actual is not None:
+                if last_mask is not None and actual.mask == last_mask and actual.fixed == board.fixed:
+                    stagnant += 1
+                    if stagnant >= 4:
+                        raise ChallengeFailed("Board unchanged after 4 consecutive moves; "
+                                              "placement appears to have no effect.")
+                else:
+                    stagnant = 0
+                last_mask = actual.mask
         raise ChallengeFailed("达到落块次数上限，未确认通关。")
