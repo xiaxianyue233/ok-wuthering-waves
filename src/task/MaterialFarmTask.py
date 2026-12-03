@@ -60,6 +60,12 @@ MAP_PANEL_RE = re.compile(r'前往|导航追踪|導航追蹤|取消追踪|取消
 NO_FAST_TRAVEL_RE = re.compile(r'无法快速到达|無法快速到達|暂不可前往|無法前往', re.IGNORECASE)
 CANCEL_TRACK_RE = re.compile(r'取消追踪|取消追蹤', re.IGNORECASE)
 FAST_TRAVEL_BTN_RE = re.compile(r'^\s*(?:快速旅行|传送|傳送|Fast\s*Travel)\s*$', re.IGNORECASE)
+CLOSER_POPUP_RE = re.compile(
+    r'当前位置更接近|更接近目标|當前位置更接近|更接近目標|closer\s+to\s+the\s+target',
+    re.IGNORECASE,
+)
+CONFIRM_BTN_RE = re.compile(r'^\s*(?:确认|確認|Confirm)\s*$', re.IGNORECASE)
+CANCEL_BTN_RE = re.compile(r'^\s*(?:取消|Cancel)\s*$', re.IGNORECASE)
 
 # 左下角实时三维世界坐标水印（例：315,-7123,-236 2026-12-02 16:33:33+8 * UHD）
 WORLD_XYZ_RE = re.compile(r'(-?\d{1,6})\s*,\s*(-?\d{1,6})\s*,\s*(-?\d{1,6})')
@@ -121,6 +127,29 @@ def xyz_delta(p1, p2):
 def is_motorbike_hud_text(text: str) -> bool:
     """根据右下角键位提示 OCR 判断当前是否处于科考摩托骑行态。"""
     return bool(text and MOTORBIKE_HUD_RE.search(str(text)))
+
+
+def classify_fast_travel_popup(ocr_results):
+    """解析点击「前往」后弹出的中央提示框（如“当前位置更接近目标点，是否确认使用快速旅行”）。
+
+    Returns:
+        tuple[bool, Box | None, Box | None]: (is_closer_popup, confirm_box, cancel_box)
+    """
+    if not ocr_results:
+        return False, None, None
+    joined = ' '.join(str(getattr(t, 'name', '') or '') for t in ocr_results)
+    is_closer = bool(CLOSER_POPUP_RE.search(joined))
+    confirm_box = None
+    cancel_box = None
+    for item in ocr_results:
+        text = str(getattr(item, 'name', '') or '').strip()
+        if not text:
+            continue
+        if confirm_box is None and CONFIRM_BTN_RE.search(text):
+            confirm_box = item
+        elif cancel_box is None and CANCEL_BTN_RE.search(text):
+            cancel_box = item
+    return is_closer, confirm_box, cancel_box
 
 
 def compute_motorbike_steer_pulse(turn_angle: float):
@@ -450,7 +479,10 @@ class MaterialFarmTask(WWOneTimeTask, BaseCombatTask):
             return None
         box, dist_ratio, conf = result
         z_rel = detect_diamond_elevation_arrow(self.frame, box)
-        self.info_set('目标相对高度', Z_LABEL_MAP.get(z_rel, '同层'))
+        label = Z_LABEL_MAP.get(z_rel, '同层')
+        if getattr(self, '_last_z_label', None) != label:
+            self._last_z_label = label
+            self.info_set('目标相对高度', label)
         return box, dist_ratio, conf, z_rel
 
     def _append_nav_trace(self, xyz, mode: str = 'foot', action: str = 'move'):
@@ -495,7 +527,103 @@ class MaterialFarmTask(WWOneTimeTask, BaseCombatTask):
         sub[int(sh * 0.35):int(sh * 0.65), int(sw * 0.35):int(sw * 0.65)] = 0
         return sub
 
-    def detect_and_teleport_monster(self, monster_name: str):
+    def _detect_fast_travel_popup(self):
+        """检测中央弹窗（含「当前位置更接近目标点，是否确认使用快速旅行」及普通确认框）。"""
+        dialog_ocr = self.ocr(box=self.box_of_screen(0.18, 0.25, 0.82, 0.82))
+        return classify_fast_travel_popup(dialog_ocr)
+
+    def _handle_fast_travel_after_qianwang(self, monster_name: str, force_teleport: bool = False) -> str:
+        """点击「前往」后的高速响应处理：秒级识别“当前位置更接近目标点”弹窗与二次确认框，绝不傻等 25 秒。"""
+        poll_deadline = time.monotonic() + 2.6
+        confirm_clicked = False
+        while time.monotonic() < poll_deadline:
+            self.next_frame()
+            if self.in_team_and_world():
+                self.sleep(0.45)
+                return 'teleported'
+
+            # 1. 优先用 OCR 精确识别中央弹窗文案及「取消 / 确认」文字中心（避开旧模板误点按钮边缘）
+            is_closer, confirm_box, cancel_box = self._detect_fast_travel_popup()
+            if is_closer:
+                if not force_teleport:
+                    self.log_info(
+                        f'提示「当前位置更接近目标点」，无需传送，立即取消并关闭地图直接前往「{monster_name}」'
+                    )
+                    if cancel_box is not None:
+                        self.click(cancel_box, after_sleep=0.25)
+                    else:
+                        self.send_key('esc', after_sleep=0.25)
+                    self.ensure_main(time_out=10)
+                    return 'nearby'
+                self.log_info(
+                    f'提示「当前位置更接近目标点」，因上次受阻/坠崖需复位，立即点击「确认」传送至信标'
+                )
+                if confirm_box is not None:
+                    self.click(confirm_box, after_sleep=0.45)
+                elif btn := self.find_one(
+                        ['confirm_btn_hcenter_vcenter', 'confirm_btn_highlight_hcenter_vcenter'], threshold=0.6):
+                    self.click(btn, after_sleep=0.45)
+                confirm_clicked = True
+                break
+
+            if confirm_box is not None:
+                self.click(confirm_box, after_sleep=0.45)
+                confirm_clicked = True
+                break
+
+            # 2. 检查右侧是否出现独立「快速旅行 / 传送」按钮，或仍停留在未触发传送的追踪面板
+            still_panel = self.ocr(box=self.box_of_screen(0.65, 0.70, 0.99, 0.97))
+            travel_btns = [
+                t for t in still_panel
+                if FAST_TRAVEL_BTN_RE.search(t.name) and not CANCEL_TRACK_RE.search(t.name)
+            ]
+            if travel_btns:
+                self.click(travel_btns[0], after_sleep=0.45)
+                confirm_clicked = True
+                break
+
+            if time.monotonic() > poll_deadline - 1.0 and any(MAP_PANEL_RE.search(t.name) for t in still_panel):
+                self.log_info(f'「{monster_name}」点击前往后未触发传送，保留追踪标关闭地图直接前往')
+                self.ensure_main(time_out=10)
+                return 'nearby'
+
+            self.sleep(0.18)
+
+        # 3. 等待传送落地，同时每 1.5s 复核一次弹窗是否因动画未点中而滞留（有则立刻补点，绝不卡死 25s）
+        wait_deadline = time.monotonic() + 22.0
+        last_popup_check = time.monotonic()
+        while time.monotonic() < wait_deadline:
+            self.next_frame()
+            if self.in_team_and_world():
+                self.sleep(0.55)
+                return 'teleported'
+            now = time.monotonic()
+            if now - last_popup_check >= 1.5:
+                last_popup_check = now
+                is_closer, confirm_box, cancel_box = self._detect_fast_travel_popup()
+                if is_closer and not force_teleport:
+                    if cancel_box is not None:
+                        self.click(cancel_box, after_sleep=0.25)
+                    else:
+                        self.send_key('esc', after_sleep=0.25)
+                    self.ensure_main(time_out=10)
+                    return 'nearby'
+                if confirm_box is not None:
+                    self.log_info('检测到确认弹窗尚未关闭，立即补点「确认」中心')
+                    self.click(confirm_box, after_sleep=0.45)
+                    confirm_clicked = True
+                elif not confirm_clicked:
+                    still_panel = self.ocr(box=self.box_of_screen(0.65, 0.70, 0.99, 0.97))
+                    if any(MAP_PANEL_RE.search(t.name) for t in still_panel):
+                        self.log_info(f'「{monster_name}」未进入传送加载，关闭地图直接前往')
+                        self.ensure_main(time_out=10)
+                        return 'nearby'
+            self.sleep(0.35)
+
+        self.ensure_main(time_out=15)
+        return 'teleported'
+
+    def detect_and_teleport_monster(self, monster_name: str, force_teleport: bool = False):
         """通过 F2 敌迹探寻搜索目标怪并点击探测，再点击大地图“前往”直达最近信标。
 
         Returns:
@@ -579,33 +707,8 @@ class MaterialFarmTask(WWOneTimeTask, BaseCombatTask):
         qw = [t for t in right_ocr if QIANWANG_RE.search(t.name)]
         if qw:
             self.log_info(f'点击「前往」传送至「{monster_name}」最近信标')
-            self.click(qw[0], after_sleep=1.5)
-            self.next_frame()
-            if self.in_team_and_world():
-                self.sleep(0.6)
-                return 'teleported'
-            # 若弹出二次确认框或出现了独立的“快速旅行/传送”文字按钮则点掉（绝不再用易误匹配“取消追踪”的 gray_teleport 图标）
-            if confirm := self.find_one(
-                    ['confirm_btn_hcenter_vcenter', 'confirm_btn_highlight_hcenter_vcenter'], threshold=0.6):
-                self.click(confirm, after_sleep=1.0)
-            else:
-                still_panel = self.ocr(box=self.box_of_screen(0.65, 0.70, 0.99, 0.97))
-                travel_btns = [
-                    t for t in still_panel
-                    if FAST_TRAVEL_BTN_RE.search(t.name) and not CANCEL_TRACK_RE.search(t.name)
-                ]
-                if travel_btns:
-                    self.click(travel_btns[0], after_sleep=1.0)
-                elif any(MAP_PANEL_RE.search(t.name) for t in still_panel):
-                    # 点击「前往」后仍停在追踪面板（如目标就在当前附近或信标不可达），立刻 ensure_main 回到大世界
-                    self.log_info(f'「{monster_name}」点击前往后未触发传送，保留追踪标关闭地图直接前往')
-                    self.ensure_main(time_out=15)
-                    return 'nearby'
-            if self.wait_in_team_and_world(time_out=25, raise_if_not_found=False):
-                self.sleep(0.8)
-                return 'teleported'
-            self.ensure_main(time_out=15)
-            return 'teleported'
+            self.click(qw[0], after_sleep=0.35)
+            return self._handle_fast_travel_after_qianwang(monster_name, force_teleport=force_teleport)
 
         # 未出现“前往”（通常说明目标就在附近），关闭大地图直接跑过去
         self.ensure_main(time_out=15)
@@ -1394,7 +1497,10 @@ class MaterialFarmTask(WWOneTimeTask, BaseCombatTask):
                             break
                     if need_detect:
                         cur_monster = monsters[monster_idx]
-                        status = self.detect_and_teleport_monster(cur_monster)
+                        if consecutive_timeouts > 0:
+                            status = self.detect_and_teleport_monster(cur_monster, force_teleport=True)
+                        else:
+                            status = self.detect_and_teleport_monster(cur_monster)
                         if status == 'exhausted':
                             if cur_monster not in exhausted_monsters:
                                 exhausted_monsters.append(cur_monster)
