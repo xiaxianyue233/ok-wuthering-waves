@@ -2,7 +2,7 @@
   "version": 1,
   "name": "隧花声核_拉海洛",
   "material": "隧花声核（拉海洛/隧群）",
-  "updated_at": "2026-12-03T16:00:22",
+  "updated_at": "2026-12-03T16:17:36",
   "segments": [
     {
       "id": "ver_001",
@@ -1775,6 +1775,44 @@
           "x": -1379,
           "y": -5204,
           "z": 382,
+          "mode": "foot",
+          "action": "combat"
+        }
+      ]
+    },
+    {
+      "id": "ver_026",
+      "source": "recorded",
+      "monster": "矿岩熊蜂",
+      "start_xyz": [
+        -248,
+        -6786,
+        305
+      ],
+      "end_xyz": [
+        -260,
+        -6772,
+        305
+      ],
+      "waypoints": [
+        {
+          "x": -248,
+          "y": -6786,
+          "z": 305,
+          "mode": "foot",
+          "action": "move"
+        },
+        {
+          "x": -258,
+          "y": -6774,
+          "z": 305,
+          "mode": "foot",
+          "action": "move"
+        },
+        {
+          "x": -260,
+          "y": -6772,
+          "z": 305,
           "mode": "foot",
           "action": "combat"
         }

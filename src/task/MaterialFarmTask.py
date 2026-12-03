@@ -1395,19 +1395,19 @@ class MaterialFarmTask(WWOneTimeTask, BaseCombatTask):
 
         segments = route['segments']
         self.log_info(f'已加载路线「{route.get("name", route_name)}」，共 {len(segments)} 段')
+        self.ensure_main(time_out=60)
+        cur_xyz = self.read_world_xyz()
+        skipped_far = 0
+        ran_any = False
         for seg_idx, seg in enumerate(segments):
             if max_rounds > 0 and cleared >= max_rounds:
                 break
-            self.ensure_main(time_out=60)
-            cur_xyz = self.read_world_xyz()
             sxyz = seg.get('start_xyz')
             if cur_xyz is not None and sxyz and horizontal_distance(cur_xyz, sxyz) > 180.0:
-                self.log_info(
-                    f'跳过路段 {seg.get("id", seg_idx + 1)}：起点距离当前位置过远 '
-                    f'({horizontal_distance(cur_xyz, sxyz):.0f} > 180，需先传送到对应信标)'
-                )
+                skipped_far += 1
                 continue
 
+            ran_any = True
             wp_start = 0
             total_wps = len(seg.get('waypoints') or [])
             while wp_start < total_wps and (max_rounds == 0 or cleared < max_rounds):
@@ -1426,6 +1426,12 @@ class MaterialFarmTask(WWOneTimeTask, BaseCombatTask):
                     self.sleep(0.8)
                 else:
                     break
+            self.ensure_main(time_out=60)
+            cur_xyz = self.read_world_xyz()
+        if skipped_far > 0:
+            self.log_info(
+                f'路线回放阶段快速跳过 {skipped_far} 段远距路段（当前位置 {cur_xyz}，后续由 F2 传送触发匹配）'
+            )
         return cleared
 
     def _clear_and_collect_current_spot(self):
