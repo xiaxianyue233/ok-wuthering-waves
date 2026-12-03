@@ -1,0 +1,802 @@
+{
+  "version": 1,
+  "name": "呓语声核_乐师",
+  "material": "呓语声核（呓语种）",
+  "updated_at": "2026-12-03T14:23:48",
+  "segments": [
+    {
+      "id": "comm_001",
+      "source": "community_coords",
+      "monster": "奏谕乐师",
+      "start_xyz": [
+        459,
+        -890,
+        7
+      ],
+      "end_xyz": [
+        683,
+        -995,
+        0
+      ],
+      "waypoints": [
+        {
+          "x": 459,
+          "y": -890,
+          "z": 7,
+          "mode": "foot",
+          "action": "move"
+        },
+        {
+          "x": 474,
+          "y": -919,
+          "z": 0,
+          "mode": "foot",
+          "action": "combat"
+        },
+        {
+          "x": 509,
+          "y": -960,
+          "z": 0,
+          "mode": "foot",
+          "action": "combat"
+        },
+        {
+          "x": 506,
+          "y": -873,
+          "z": 0,
+          "mode": "bike",
+          "action": "combat"
+        },
+        {
+          "x": 522,
+          "y": -820,
+          "z": 0,
+          "mode": "foot",
+          "action": "combat"
+        },
+        {
+          "x": 626,
+          "y": -898,
+          "z": 0,
+          "mode": "bike",
+          "action": "combat"
+        },
+        {
+          "x": 683,
+          "y": -995,
+          "z": 0,
+          "mode": "bike",
+          "action": "combat"
+        }
+      ]
+    },
+    {
+      "id": "comm_002",
+      "source": "community_coords",
+      "monster": "奏谕乐师",
+      "start_xyz": [
+        459,
+        -890,
+        7
+      ],
+      "end_xyz": [
+        385,
+        -1013,
+        0
+      ],
+      "waypoints": [
+        {
+          "x": 459,
+          "y": -890,
+          "z": 7,
+          "mode": "bike",
+          "action": "move"
+        },
+        {
+          "x": 385,
+          "y": -1013,
+          "z": 0,
+          "mode": "bike",
+          "action": "combat"
+        }
+      ]
+    },
+    {
+      "id": "comm_003",
+      "source": "community_coords",
+      "monster": "振铎乐师",
+      "start_xyz": [
+        791,
+        -768,
+        5
+      ],
+      "end_xyz": [
+        846,
+        -975,
+        0
+      ],
+      "waypoints": [
+        {
+          "x": 791,
+          "y": -768,
+          "z": 5,
+          "mode": "bike",
+          "action": "move"
+        },
+        {
+          "x": 892,
+          "y": -901,
+          "z": 0,
+          "mode": "bike",
+          "action": "combat"
+        },
+        {
+          "x": 947,
+          "y": -948,
+          "z": 0,
+          "mode": "bike",
+          "action": "combat"
+        },
+        {
+          "x": 937,
+          "y": -983,
+          "z": 0,
+          "mode": "foot",
+          "action": "combat"
+        },
+        {
+          "x": 846,
+          "y": -975,
+          "z": 0,
+          "mode": "bike",
+          "action": "combat"
+        }
+      ]
+    },
+    {
+      "id": "comm_004",
+      "source": "community_coords",
+      "monster": "奏谕乐师",
+      "start_xyz": [
+        -929,
+        2559,
+        75
+      ],
+      "end_xyz": [
+        -912,
+        2730,
+        0
+      ],
+      "waypoints": [
+        {
+          "x": -929,
+          "y": 2559,
+          "z": 75,
+          "mode": "bike",
+          "action": "move"
+        },
+        {
+          "x": -892,
+          "y": 2673,
+          "z": 0,
+          "mode": "bike",
+          "action": "combat"
+        },
+        {
+          "x": -867,
+          "y": 2723,
+          "z": 0,
+          "mode": "foot",
+          "action": "combat"
+        },
+        {
+          "x": -912,
+          "y": 2730,
+          "z": 0,
+          "mode": "foot",
+          "action": "combat"
+        }
+      ]
+    },
+    {
+      "id": "comm_005",
+      "source": "community_coords",
+      "monster": "振铎乐师",
+      "start_xyz": [
+        -1345,
+        2116,
+        34
+      ],
+      "end_xyz": [
+        -1317,
+        1972,
+        0
+      ],
+      "waypoints": [
+        {
+          "x": -1345,
+          "y": 2116,
+          "z": 34,
+          "mode": "bike",
+          "action": "move"
+        },
+        {
+          "x": -1285,
+          "y": 2023,
+          "z": 0,
+          "mode": "bike",
+          "action": "combat"
+        },
+        {
+          "x": -1317,
+          "y": 1972,
+          "z": 0,
+          "mode": "foot",
+          "action": "combat"
+        }
+      ]
+    },
+    {
+      "id": "comm_006",
+      "source": "community_coords",
+      "monster": "奏谕乐师",
+      "start_xyz": [
+        -1345,
+        2116,
+        34
+      ],
+      "end_xyz": [
+        -1279,
+        2222,
+        0
+      ],
+      "waypoints": [
+        {
+          "x": -1345,
+          "y": 2116,
+          "z": 34,
+          "mode": "bike",
+          "action": "move"
+        },
+        {
+          "x": -1279,
+          "y": 2222,
+          "z": 0,
+          "mode": "bike",
+          "action": "combat"
+        }
+      ]
+    },
+    {
+      "id": "comm_007",
+      "source": "community_coords",
+      "monster": "振铎乐师",
+      "start_xyz": [
+        -399,
+        392,
+        118
+      ],
+      "end_xyz": [
+        -287,
+        490,
+        0
+      ],
+      "waypoints": [
+        {
+          "x": -399,
+          "y": 392,
+          "z": 118,
+          "mode": "bike",
+          "action": "move"
+        },
+        {
+          "x": -457,
+          "y": 441,
+          "z": 0,
+          "mode": "bike",
+          "action": "combat"
+        },
+        {
+          "x": -293,
+          "y": 485,
+          "z": 0,
+          "mode": "bike",
+          "action": "combat"
+        },
+        {
+          "x": -287,
+          "y": 490,
+          "z": 0,
+          "mode": "foot",
+          "action": "combat"
+        }
+      ]
+    },
+    {
+      "id": "comm_008",
+      "source": "community_coords",
+      "monster": "奏谕乐师",
+      "start_xyz": [
+        452,
+        -1153,
+        4
+      ],
+      "end_xyz": [
+        628,
+        -1186,
+        0
+      ],
+      "waypoints": [
+        {
+          "x": 452,
+          "y": -1153,
+          "z": 4,
+          "mode": "foot",
+          "action": "move"
+        },
+        {
+          "x": 482,
+          "y": -1124,
+          "z": 0,
+          "mode": "foot",
+          "action": "combat"
+        },
+        {
+          "x": 628,
+          "y": -1186,
+          "z": 0,
+          "mode": "bike",
+          "action": "combat"
+        }
+      ]
+    },
+    {
+      "id": "comm_009",
+      "source": "community_coords",
+      "monster": "振铎乐师",
+      "start_xyz": [
+        13,
+        -757,
+        197
+      ],
+      "end_xyz": [
+        80,
+        -593,
+        0
+      ],
+      "waypoints": [
+        {
+          "x": 13,
+          "y": -757,
+          "z": 197,
+          "mode": "bike",
+          "action": "move"
+        },
+        {
+          "x": -66,
+          "y": -650,
+          "z": 0,
+          "mode": "bike",
+          "action": "combat"
+        },
+        {
+          "x": 80,
+          "y": -593,
+          "z": 0,
+          "mode": "bike",
+          "action": "combat"
+        }
+      ]
+    },
+    {
+      "id": "comm_010",
+      "source": "community_coords",
+      "monster": "奏谕乐师",
+      "start_xyz": [
+        -46,
+        -306,
+        232
+      ],
+      "end_xyz": [
+        -214,
+        -426,
+        0
+      ],
+      "waypoints": [
+        {
+          "x": -46,
+          "y": -306,
+          "z": 232,
+          "mode": "bike",
+          "action": "move"
+        },
+        {
+          "x": -125,
+          "y": -418,
+          "z": 0,
+          "mode": "bike",
+          "action": "combat"
+        },
+        {
+          "x": -214,
+          "y": -426,
+          "z": 0,
+          "mode": "bike",
+          "action": "combat"
+        }
+      ]
+    },
+    {
+      "id": "comm_011",
+      "source": "community_coords",
+      "monster": "奏谕乐师",
+      "start_xyz": [
+        -1365,
+        1704,
+        22
+      ],
+      "end_xyz": [
+        -1483,
+        1703,
+        0
+      ],
+      "waypoints": [
+        {
+          "x": -1365,
+          "y": 1704,
+          "z": 22,
+          "mode": "bike",
+          "action": "move"
+        },
+        {
+          "x": -1483,
+          "y": 1703,
+          "z": 0,
+          "mode": "bike",
+          "action": "combat"
+        }
+      ]
+    },
+    {
+      "id": "comm_012",
+      "source": "community_coords",
+      "monster": "奏谕乐师",
+      "start_xyz": [
+        -1365,
+        1704,
+        22
+      ],
+      "end_xyz": [
+        -1372,
+        1898,
+        0
+      ],
+      "waypoints": [
+        {
+          "x": -1365,
+          "y": 1704,
+          "z": 22,
+          "mode": "bike",
+          "action": "move"
+        },
+        {
+          "x": -1372,
+          "y": 1898,
+          "z": 0,
+          "mode": "bike",
+          "action": "combat"
+        }
+      ]
+    },
+    {
+      "id": "comm_013",
+      "source": "community_coords",
+      "monster": "振铎乐师",
+      "start_xyz": [
+        -1159,
+        2130,
+        6
+      ],
+      "end_xyz": [
+        -1238,
+        2041,
+        0
+      ],
+      "waypoints": [
+        {
+          "x": -1159,
+          "y": 2130,
+          "z": 6,
+          "mode": "bike",
+          "action": "move"
+        },
+        {
+          "x": -1238,
+          "y": 2041,
+          "z": 0,
+          "mode": "bike",
+          "action": "combat"
+        }
+      ]
+    },
+    {
+      "id": "comm_014",
+      "source": "community_coords",
+      "monster": "振铎乐师",
+      "start_xyz": [
+        -783,
+        2912,
+        65
+      ],
+      "end_xyz": [
+        -833,
+        2775,
+        0
+      ],
+      "waypoints": [
+        {
+          "x": -783,
+          "y": 2912,
+          "z": 65,
+          "mode": "bike",
+          "action": "move"
+        },
+        {
+          "x": -833,
+          "y": 2775,
+          "z": 0,
+          "mode": "bike",
+          "action": "combat"
+        }
+      ]
+    },
+    {
+      "id": "comm_015",
+      "source": "community_coords",
+      "monster": "振铎乐师",
+      "start_xyz": [
+        7964,
+        6170,
+        97
+      ],
+      "end_xyz": [
+        7918,
+        5989,
+        0
+      ],
+      "waypoints": [
+        {
+          "x": 7964,
+          "y": 6170,
+          "z": 97,
+          "mode": "bike",
+          "action": "move"
+        },
+        {
+          "x": 7918,
+          "y": 5989,
+          "z": 0,
+          "mode": "bike",
+          "action": "combat"
+        }
+      ]
+    },
+    {
+      "id": "comm_016",
+      "source": "community_coords",
+      "monster": "振铎乐师",
+      "start_xyz": [
+        2639,
+        2958,
+        36
+      ],
+      "end_xyz": [
+        2586,
+        2984,
+        0
+      ],
+      "waypoints": [
+        {
+          "x": 2639,
+          "y": 2958,
+          "z": 36,
+          "mode": "foot",
+          "action": "move"
+        },
+        {
+          "x": 2586,
+          "y": 2984,
+          "z": 0,
+          "mode": "foot",
+          "action": "combat"
+        }
+      ]
+    },
+    {
+      "id": "comm_017",
+      "source": "community_coords",
+      "monster": "振铎乐师",
+      "start_xyz": [
+        2207,
+        3265,
+        -75
+      ],
+      "end_xyz": [
+        2108,
+        3307,
+        0
+      ],
+      "waypoints": [
+        {
+          "x": 2207,
+          "y": 3265,
+          "z": -75,
+          "mode": "bike",
+          "action": "move"
+        },
+        {
+          "x": 2108,
+          "y": 3307,
+          "z": 0,
+          "mode": "bike",
+          "action": "combat"
+        }
+      ]
+    },
+    {
+      "id": "comm_018",
+      "source": "community_coords",
+      "monster": "奏谕乐师",
+      "start_xyz": [
+        -176,
+        1940,
+        -13
+      ],
+      "end_xyz": [
+        -212,
+        1916,
+        0
+      ],
+      "waypoints": [
+        {
+          "x": -176,
+          "y": 1940,
+          "z": -13,
+          "mode": "foot",
+          "action": "move"
+        },
+        {
+          "x": -212,
+          "y": 1916,
+          "z": 0,
+          "mode": "foot",
+          "action": "combat"
+        }
+      ]
+    },
+    {
+      "id": "comm_019",
+      "source": "community_coords",
+      "monster": "奏谕乐师",
+      "start_xyz": [
+        -1220,
+        705,
+        123
+      ],
+      "end_xyz": [
+        -1162,
+        802,
+        0
+      ],
+      "waypoints": [
+        {
+          "x": -1220,
+          "y": 705,
+          "z": 123,
+          "mode": "bike",
+          "action": "move"
+        },
+        {
+          "x": -1162,
+          "y": 802,
+          "z": 0,
+          "mode": "bike",
+          "action": "combat"
+        }
+      ]
+    },
+    {
+      "id": "comm_020",
+      "source": "community_coords",
+      "monster": "奏谕乐师",
+      "start_xyz": [
+        2687,
+        3060,
+        -94
+      ],
+      "end_xyz": [
+        2644,
+        3067,
+        0
+      ],
+      "waypoints": [
+        {
+          "x": 2687,
+          "y": 3060,
+          "z": -94,
+          "mode": "foot",
+          "action": "move"
+        },
+        {
+          "x": 2644,
+          "y": 3067,
+          "z": 0,
+          "mode": "foot",
+          "action": "combat"
+        }
+      ]
+    },
+    {
+      "id": "comm_021",
+      "source": "community_coords",
+      "monster": "奏谕乐师",
+      "start_xyz": [
+        11159,
+        13710,
+        349
+      ],
+      "end_xyz": [
+        10923,
+        13632,
+        0
+      ],
+      "waypoints": [
+        {
+          "x": 11159,
+          "y": 13710,
+          "z": 349,
+          "mode": "bike",
+          "action": "move"
+        },
+        {
+          "x": 10923,
+          "y": 13632,
+          "z": 0,
+          "mode": "bike",
+          "action": "combat"
+        }
+      ]
+    },
+    {
+      "id": "comm_022",
+      "source": "community_coords",
+      "monster": "振铎乐师",
+      "start_xyz": [
+        -38,
+        1062,
+        26
+      ],
+      "end_xyz": [
+        62,
+        1086,
+        0
+      ],
+      "waypoints": [
+        {
+          "x": -38,
+          "y": 1062,
+          "z": 26,
+          "mode": "bike",
+          "action": "move"
+        },
+        {
+          "x": 62,
+          "y": 1086,
+          "z": 0,
+          "mode": "bike",
+          "action": "combat"
+        }
+      ]
+    }
+  ]
+}

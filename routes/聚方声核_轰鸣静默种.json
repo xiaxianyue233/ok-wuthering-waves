@@ -1,0 +1,3268 @@
+{
+  "version": 1,
+  "name": "聚方声核_轰鸣静默种",
+  "material": "聚方声核（轰鸣/静默种）",
+  "updated_at": "2026-12-03T14:23:48",
+  "segments": [
+    {
+      "id": "comm_001",
+      "source": "community_coords",
+      "monster": "热熔棱镜",
+      "start_xyz": [
+        -1243,
+        1163,
+        115
+      ],
+      "end_xyz": [
+        -1440,
+        1019,
+        0
+      ],
+      "waypoints": [
+        {
+          "x": -1243,
+          "y": 1163,
+          "z": 115,
+          "mode": "bike",
+          "action": "move"
+        },
+        {
+          "x": -1277,
+          "y": 1086,
+          "z": 0,
+          "mode": "bike",
+          "action": "combat"
+        },
+        {
+          "x": -1282,
+          "y": 1082,
+          "z": 0,
+          "mode": "foot",
+          "action": "combat"
+        },
+        {
+          "x": -1350,
+          "y": 1022,
+          "z": 0,
+          "mode": "bike",
+          "action": "combat"
+        },
+        {
+          "x": -1357,
+          "y": 1013,
+          "z": 0,
+          "mode": "foot",
+          "action": "combat"
+        },
+        {
+          "x": -1425,
+          "y": 1035,
+          "z": 0,
+          "mode": "bike",
+          "action": "combat"
+        },
+        {
+          "x": -1425,
+          "y": 1043,
+          "z": 0,
+          "mode": "foot",
+          "action": "combat"
+        },
+        {
+          "x": -1422,
+          "y": 1056,
+          "z": 0,
+          "mode": "foot",
+          "action": "combat"
+        },
+        {
+          "x": -1440,
+          "y": 1019,
+          "z": 0,
+          "mode": "foot",
+          "action": "combat"
+        }
+      ]
+    },
+    {
+      "id": "comm_002",
+      "source": "community_coords",
+      "monster": "热熔棱镜",
+      "start_xyz": [
+        -1243,
+        1163,
+        115
+      ],
+      "end_xyz": [
+        -1098,
+        1153,
+        0
+      ],
+      "waypoints": [
+        {
+          "x": -1243,
+          "y": 1163,
+          "z": 115,
+          "mode": "bike",
+          "action": "move"
+        },
+        {
+          "x": -1132,
+          "y": 1074,
+          "z": 0,
+          "mode": "bike",
+          "action": "combat"
+        },
+        {
+          "x": -1130,
+          "y": 1071,
+          "z": 0,
+          "mode": "foot",
+          "action": "combat"
+        },
+        {
+          "x": -1098,
+          "y": 1153,
+          "z": 0,
+          "mode": "bike",
+          "action": "combat"
+        }
+      ]
+    },
+    {
+      "id": "comm_003",
+      "source": "community_coords",
+      "monster": "衍射棱镜",
+      "start_xyz": [
+        547,
+        3229,
+        21
+      ],
+      "end_xyz": [
+        472,
+        3342,
+        0
+      ],
+      "waypoints": [
+        {
+          "x": 547,
+          "y": 3229,
+          "z": 21,
+          "mode": "foot",
+          "action": "move"
+        },
+        {
+          "x": 495,
+          "y": 3253,
+          "z": 0,
+          "mode": "foot",
+          "action": "combat"
+        },
+        {
+          "x": 481,
+          "y": 3247,
+          "z": 0,
+          "mode": "foot",
+          "action": "combat"
+        },
+        {
+          "x": 460,
+          "y": 3203,
+          "z": 0,
+          "mode": "foot",
+          "action": "combat"
+        },
+        {
+          "x": 454,
+          "y": 3204,
+          "z": 0,
+          "mode": "foot",
+          "action": "combat"
+        },
+        {
+          "x": 471,
+          "y": 3199,
+          "z": 0,
+          "mode": "foot",
+          "action": "combat"
+        },
+        {
+          "x": 475,
+          "y": 3188,
+          "z": 0,
+          "mode": "foot",
+          "action": "combat"
+        },
+        {
+          "x": 522,
+          "y": 3157,
+          "z": 0,
+          "mode": "foot",
+          "action": "combat"
+        },
+        {
+          "x": 526,
+          "y": 3148,
+          "z": 0,
+          "mode": "foot",
+          "action": "combat"
+        },
+        {
+          "x": 534,
+          "y": 3157,
+          "z": 0,
+          "mode": "foot",
+          "action": "combat"
+        },
+        {
+          "x": 472,
+          "y": 3342,
+          "z": 0,
+          "mode": "bike",
+          "action": "combat"
+        }
+      ]
+    },
+    {
+      "id": "comm_004",
+      "source": "community_coords",
+      "monster": "热熔棱镜",
+      "start_xyz": [
+        -1001,
+        934,
+        42
+      ],
+      "end_xyz": [
+        -858,
+        788,
+        0
+      ],
+      "waypoints": [
+        {
+          "x": -1001,
+          "y": 934,
+          "z": 42,
+          "mode": "bike",
+          "action": "move"
+        },
+        {
+          "x": -1021,
+          "y": 846,
+          "z": 0,
+          "mode": "bike",
+          "action": "combat"
+        },
+        {
+          "x": -1035,
+          "y": 836,
+          "z": 0,
+          "mode": "foot",
+          "action": "combat"
+        },
+        {
+          "x": -976,
+          "y": 769,
+          "z": 0,
+          "mode": "bike",
+          "action": "combat"
+        },
+        {
+          "x": -950,
+          "y": 768,
+          "z": 0,
+          "mode": "foot",
+          "action": "combat"
+        },
+        {
+          "x": -948,
+          "y": 773,
+          "z": 0,
+          "mode": "foot",
+          "action": "combat"
+        },
+        {
+          "x": -858,
+          "y": 788,
+          "z": 0,
+          "mode": "bike",
+          "action": "combat"
+        }
+      ]
+    },
+    {
+      "id": "comm_005",
+      "source": "community_coords",
+      "monster": "热熔棱镜",
+      "start_xyz": [
+        -1001,
+        934,
+        42
+      ],
+      "end_xyz": [
+        -1109,
+        896,
+        0
+      ],
+      "waypoints": [
+        {
+          "x": -1001,
+          "y": 934,
+          "z": 42,
+          "mode": "bike",
+          "action": "move"
+        },
+        {
+          "x": -1109,
+          "y": 896,
+          "z": 0,
+          "mode": "bike",
+          "action": "combat"
+        }
+      ]
+    },
+    {
+      "id": "comm_006",
+      "source": "community_coords",
+      "monster": "巡哨机傀",
+      "start_xyz": [
+        -1001,
+        934,
+        42
+      ],
+      "end_xyz": [
+        -921,
+        1105,
+        0
+      ],
+      "waypoints": [
+        {
+          "x": -1001,
+          "y": 934,
+          "z": 42,
+          "mode": "bike",
+          "action": "move"
+        },
+        {
+          "x": -921,
+          "y": 1105,
+          "z": 0,
+          "mode": "bike",
+          "action": "combat"
+        }
+      ]
+    },
+    {
+      "id": "comm_007",
+      "source": "community_coords",
+      "monster": "湮灭棱镜",
+      "start_xyz": [
+        791,
+        -768,
+        5
+      ],
+      "end_xyz": [
+        866,
+        -1052,
+        0
+      ],
+      "waypoints": [
+        {
+          "x": 791,
+          "y": -768,
+          "z": 5,
+          "mode": "foot",
+          "action": "move"
+        },
+        {
+          "x": 812,
+          "y": -762,
+          "z": 0,
+          "mode": "foot",
+          "action": "combat"
+        },
+        {
+          "x": 815,
+          "y": -782,
+          "z": 0,
+          "mode": "foot",
+          "action": "combat"
+        },
+        {
+          "x": 858,
+          "y": -916,
+          "z": 0,
+          "mode": "bike",
+          "action": "combat"
+        },
+        {
+          "x": 818,
+          "y": -1011,
+          "z": 0,
+          "mode": "bike",
+          "action": "combat"
+        },
+        {
+          "x": 852,
+          "y": -1052,
+          "z": 0,
+          "mode": "foot",
+          "action": "combat"
+        },
+        {
+          "x": 848,
+          "y": -1063,
+          "z": 0,
+          "mode": "foot",
+          "action": "combat"
+        },
+        {
+          "x": 866,
+          "y": -1052,
+          "z": 0,
+          "mode": "foot",
+          "action": "combat"
+        }
+      ]
+    },
+    {
+      "id": "comm_008",
+      "source": "community_coords",
+      "monster": "冷凝棱镜",
+      "start_xyz": [
+        -322,
+        -608,
+        317
+      ],
+      "end_xyz": [
+        -281,
+        -789,
+        0
+      ],
+      "waypoints": [
+        {
+          "x": -322,
+          "y": -608,
+          "z": 317,
+          "mode": "foot",
+          "action": "move"
+        },
+        {
+          "x": -349,
+          "y": -657,
+          "z": 0,
+          "mode": "foot",
+          "action": "combat"
+        },
+        {
+          "x": -362,
+          "y": -657,
+          "z": 0,
+          "mode": "foot",
+          "action": "combat"
+        },
+        {
+          "x": -367,
+          "y": -673,
+          "z": 0,
+          "mode": "foot",
+          "action": "combat"
+        },
+        {
+          "x": -392,
+          "y": -722,
+          "z": 0,
+          "mode": "foot",
+          "action": "combat"
+        },
+        {
+          "x": -406,
+          "y": -712,
+          "z": 0,
+          "mode": "foot",
+          "action": "combat"
+        },
+        {
+          "x": -281,
+          "y": -789,
+          "z": 0,
+          "mode": "bike",
+          "action": "combat"
+        }
+      ]
+    },
+    {
+      "id": "comm_009",
+      "source": "community_coords",
+      "monster": "热熔棱镜",
+      "start_xyz": [
+        -1048,
+        2305,
+        32
+      ],
+      "end_xyz": [
+        -1146,
+        2414,
+        0
+      ],
+      "waypoints": [
+        {
+          "x": -1048,
+          "y": 2305,
+          "z": 32,
+          "mode": "bike",
+          "action": "move"
+        },
+        {
+          "x": -961,
+          "y": 2353,
+          "z": 0,
+          "mode": "bike",
+          "action": "combat"
+        },
+        {
+          "x": -963,
+          "y": 2358,
+          "z": 0,
+          "mode": "foot",
+          "action": "combat"
+        },
+        {
+          "x": -1054,
+          "y": 2410,
+          "z": 0,
+          "mode": "bike",
+          "action": "combat"
+        },
+        {
+          "x": -1064,
+          "y": 2406,
+          "z": 0,
+          "mode": "foot",
+          "action": "combat"
+        },
+        {
+          "x": -1071,
+          "y": 2408,
+          "z": 0,
+          "mode": "foot",
+          "action": "combat"
+        },
+        {
+          "x": -1146,
+          "y": 2414,
+          "z": 0,
+          "mode": "bike",
+          "action": "combat"
+        }
+      ]
+    },
+    {
+      "id": "comm_010",
+      "source": "community_coords",
+      "monster": "湮灭棱镜",
+      "start_xyz": [
+        382,
+        -644,
+        6
+      ],
+      "end_xyz": [
+        502,
+        -630,
+        0
+      ],
+      "waypoints": [
+        {
+          "x": 382,
+          "y": -644,
+          "z": 6,
+          "mode": "foot",
+          "action": "move"
+        },
+        {
+          "x": 367,
+          "y": -641,
+          "z": 0,
+          "mode": "foot",
+          "action": "combat"
+        },
+        {
+          "x": 370,
+          "y": -633,
+          "z": 0,
+          "mode": "foot",
+          "action": "combat"
+        },
+        {
+          "x": 463,
+          "y": -573,
+          "z": 0,
+          "mode": "bike",
+          "action": "combat"
+        },
+        {
+          "x": 503,
+          "y": -585,
+          "z": 0,
+          "mode": "foot",
+          "action": "combat"
+        },
+        {
+          "x": 502,
+          "y": -630,
+          "z": 0,
+          "mode": "foot",
+          "action": "combat"
+        }
+      ]
+    },
+    {
+      "id": "comm_011",
+      "source": "community_coords",
+      "monster": "冷凝棱镜",
+      "start_xyz": [
+        -836,
+        2019,
+        94
+      ],
+      "end_xyz": [
+        -948,
+        2062,
+        0
+      ],
+      "waypoints": [
+        {
+          "x": -836,
+          "y": 2019,
+          "z": 94,
+          "mode": "foot",
+          "action": "move"
+        },
+        {
+          "x": -855,
+          "y": 2049,
+          "z": 0,
+          "mode": "foot",
+          "action": "combat"
+        },
+        {
+          "x": -852,
+          "y": 2056,
+          "z": 0,
+          "mode": "foot",
+          "action": "combat"
+        },
+        {
+          "x": -890,
+          "y": 1992,
+          "z": 0,
+          "mode": "bike",
+          "action": "combat"
+        },
+        {
+          "x": -937,
+          "y": 2068,
+          "z": 0,
+          "mode": "bike",
+          "action": "combat"
+        },
+        {
+          "x": -948,
+          "y": 2062,
+          "z": 0,
+          "mode": "foot",
+          "action": "combat"
+        }
+      ]
+    },
+    {
+      "id": "comm_012",
+      "source": "community_coords",
+      "monster": "湮灭棱镜",
+      "start_xyz": [
+        -1016,
+        1787,
+        54
+      ],
+      "end_xyz": [
+        -1146,
+        1880,
+        0
+      ],
+      "waypoints": [
+        {
+          "x": -1016,
+          "y": 1787,
+          "z": 54,
+          "mode": "bike",
+          "action": "move"
+        },
+        {
+          "x": -1121,
+          "y": 1705,
+          "z": 0,
+          "mode": "bike",
+          "action": "combat"
+        },
+        {
+          "x": -1111,
+          "y": 1686,
+          "z": 0,
+          "mode": "foot",
+          "action": "combat"
+        },
+        {
+          "x": -1114,
+          "y": 1677,
+          "z": 0,
+          "mode": "foot",
+          "action": "combat"
+        },
+        {
+          "x": -1151,
+          "y": 1871,
+          "z": 0,
+          "mode": "bike",
+          "action": "combat"
+        },
+        {
+          "x": -1146,
+          "y": 1880,
+          "z": 0,
+          "mode": "foot",
+          "action": "combat"
+        }
+      ]
+    },
+    {
+      "id": "comm_013",
+      "source": "community_coords",
+      "monster": "衍射棱镜",
+      "start_xyz": [
+        -123,
+        731,
+        15
+      ],
+      "end_xyz": [
+        -200,
+        849,
+        0
+      ],
+      "waypoints": [
+        {
+          "x": -123,
+          "y": 731,
+          "z": 15,
+          "mode": "bike",
+          "action": "move"
+        },
+        {
+          "x": -171,
+          "y": 658,
+          "z": 0,
+          "mode": "bike",
+          "action": "combat"
+        },
+        {
+          "x": -174,
+          "y": 651,
+          "z": 0,
+          "mode": "foot",
+          "action": "combat"
+        },
+        {
+          "x": -240,
+          "y": 718,
+          "z": 0,
+          "mode": "bike",
+          "action": "combat"
+        },
+        {
+          "x": -200,
+          "y": 849,
+          "z": 0,
+          "mode": "bike",
+          "action": "combat"
+        }
+      ]
+    },
+    {
+      "id": "comm_014",
+      "source": "community_coords",
+      "monster": "湮灭棱镜",
+      "start_xyz": [
+        459,
+        -890,
+        7
+      ],
+      "end_xyz": [
+        635,
+        -989,
+        0
+      ],
+      "waypoints": [
+        {
+          "x": 459,
+          "y": -890,
+          "z": 7,
+          "mode": "bike",
+          "action": "move"
+        },
+        {
+          "x": 620,
+          "y": -983,
+          "z": 0,
+          "mode": "bike",
+          "action": "combat"
+        },
+        {
+          "x": 635,
+          "y": -989,
+          "z": 0,
+          "mode": "foot",
+          "action": "combat"
+        }
+      ]
+    },
+    {
+      "id": "comm_015",
+      "source": "community_coords",
+      "monster": "湮灭棱镜",
+      "start_xyz": [
+        459,
+        -890,
+        7
+      ],
+      "end_xyz": [
+        227,
+        -862,
+        0
+      ],
+      "waypoints": [
+        {
+          "x": 459,
+          "y": -890,
+          "z": 7,
+          "mode": "bike",
+          "action": "move"
+        },
+        {
+          "x": 230,
+          "y": -868,
+          "z": 0,
+          "mode": "bike",
+          "action": "combat"
+        },
+        {
+          "x": 227,
+          "y": -862,
+          "z": 0,
+          "mode": "foot",
+          "action": "combat"
+        }
+      ]
+    },
+    {
+      "id": "comm_016",
+      "source": "community_coords",
+      "monster": "湮灭棱镜",
+      "start_xyz": [
+        452,
+        -1153,
+        4
+      ],
+      "end_xyz": [
+        513,
+        -1182,
+        0
+      ],
+      "waypoints": [
+        {
+          "x": 452,
+          "y": -1153,
+          "z": 4,
+          "mode": "foot",
+          "action": "move"
+        },
+        {
+          "x": 441,
+          "y": -1185,
+          "z": 0,
+          "mode": "foot",
+          "action": "combat"
+        },
+        {
+          "x": 451,
+          "y": -1187,
+          "z": 0,
+          "mode": "foot",
+          "action": "combat"
+        },
+        {
+          "x": 438,
+          "y": -1198,
+          "z": 0,
+          "mode": "foot",
+          "action": "combat"
+        },
+        {
+          "x": 513,
+          "y": -1182,
+          "z": 0,
+          "mode": "bike",
+          "action": "combat"
+        }
+      ]
+    },
+    {
+      "id": "comm_017",
+      "source": "community_coords",
+      "monster": "热熔棱镜",
+      "start_xyz": [
+        -89,
+        2089,
+        67
+      ],
+      "end_xyz": [
+        -154,
+        2062,
+        0
+      ],
+      "waypoints": [
+        {
+          "x": -89,
+          "y": 2089,
+          "z": 67,
+          "mode": "foot",
+          "action": "move"
+        },
+        {
+          "x": -71,
+          "y": 2151,
+          "z": 0,
+          "mode": "foot",
+          "action": "combat"
+        },
+        {
+          "x": -52,
+          "y": 2172,
+          "z": 0,
+          "mode": "foot",
+          "action": "combat"
+        },
+        {
+          "x": -152,
+          "y": 2061,
+          "z": 0,
+          "mode": "bike",
+          "action": "combat"
+        },
+        {
+          "x": -154,
+          "y": 2062,
+          "z": 0,
+          "mode": "foot",
+          "action": "combat"
+        }
+      ]
+    },
+    {
+      "id": "comm_018",
+      "source": "community_coords",
+      "monster": "冷凝棱镜",
+      "start_xyz": [
+        858,
+        3192,
+        37
+      ],
+      "end_xyz": [
+        751,
+        3395,
+        0
+      ],
+      "waypoints": [
+        {
+          "x": 858,
+          "y": 3192,
+          "z": 37,
+          "mode": "bike",
+          "action": "move"
+        },
+        {
+          "x": 856,
+          "y": 3406,
+          "z": 0,
+          "mode": "bike",
+          "action": "combat"
+        },
+        {
+          "x": 888,
+          "y": 3406,
+          "z": 0,
+          "mode": "foot",
+          "action": "combat"
+        },
+        {
+          "x": 760,
+          "y": 3412,
+          "z": 0,
+          "mode": "bike",
+          "action": "combat"
+        },
+        {
+          "x": 751,
+          "y": 3395,
+          "z": 0,
+          "mode": "foot",
+          "action": "combat"
+        }
+      ]
+    },
+    {
+      "id": "comm_019",
+      "source": "community_coords",
+      "monster": "冷凝棱镜",
+      "start_xyz": [
+        -385,
+        441,
+        73
+      ],
+      "end_xyz": [
+        -535,
+        532,
+        0
+      ],
+      "waypoints": [
+        {
+          "x": -385,
+          "y": 441,
+          "z": 73,
+          "mode": "foot",
+          "action": "move"
+        },
+        {
+          "x": -406,
+          "y": 482,
+          "z": 0,
+          "mode": "foot",
+          "action": "combat"
+        },
+        {
+          "x": -404,
+          "y": 499,
+          "z": 0,
+          "mode": "foot",
+          "action": "combat"
+        },
+        {
+          "x": -535,
+          "y": 532,
+          "z": 0,
+          "mode": "bike",
+          "action": "combat"
+        }
+      ]
+    },
+    {
+      "id": "comm_020",
+      "source": "community_coords",
+      "monster": "衍射棱镜",
+      "start_xyz": [
+        -385,
+        441,
+        73
+      ],
+      "end_xyz": [
+        -344,
+        266,
+        0
+      ],
+      "waypoints": [
+        {
+          "x": -385,
+          "y": 441,
+          "z": 73,
+          "mode": "bike",
+          "action": "move"
+        },
+        {
+          "x": -344,
+          "y": 266,
+          "z": 0,
+          "mode": "bike",
+          "action": "combat"
+        }
+      ]
+    },
+    {
+      "id": "comm_021",
+      "source": "community_coords",
+      "monster": "气动棱镜",
+      "start_xyz": [
+        2740,
+        -487,
+        133
+      ],
+      "end_xyz": [
+        2783,
+        -583,
+        0
+      ],
+      "waypoints": [
+        {
+          "x": 2740,
+          "y": -487,
+          "z": 133,
+          "mode": "foot",
+          "action": "move"
+        },
+        {
+          "x": 2732,
+          "y": -466,
+          "z": 0,
+          "mode": "foot",
+          "action": "combat"
+        },
+        {
+          "x": 2781,
+          "y": -521,
+          "z": 0,
+          "mode": "bike",
+          "action": "combat"
+        },
+        {
+          "x": 2783,
+          "y": -583,
+          "z": 0,
+          "mode": "foot",
+          "action": "combat"
+        }
+      ]
+    },
+    {
+      "id": "comm_022",
+      "source": "community_coords",
+      "monster": "气动棱镜",
+      "start_xyz": [
+        2385,
+        462,
+        93
+      ],
+      "end_xyz": [
+        2510,
+        364,
+        0
+      ],
+      "waypoints": [
+        {
+          "x": 2385,
+          "y": 462,
+          "z": 93,
+          "mode": "bike",
+          "action": "move"
+        },
+        {
+          "x": 2463,
+          "y": 474,
+          "z": 0,
+          "mode": "bike",
+          "action": "combat"
+        },
+        {
+          "x": 2508,
+          "y": 517,
+          "z": 0,
+          "mode": "foot",
+          "action": "combat"
+        },
+        {
+          "x": 2510,
+          "y": 364,
+          "z": 0,
+          "mode": "bike",
+          "action": "combat"
+        }
+      ]
+    },
+    {
+      "id": "comm_023",
+      "source": "community_coords",
+      "monster": "热熔棱镜",
+      "start_xyz": [
+        13,
+        -757,
+        197
+      ],
+      "end_xyz": [
+        105,
+        -906,
+        0
+      ],
+      "waypoints": [
+        {
+          "x": 13,
+          "y": -757,
+          "z": 197,
+          "mode": "bike",
+          "action": "move"
+        },
+        {
+          "x": 116,
+          "y": -874,
+          "z": 0,
+          "mode": "bike",
+          "action": "combat"
+        },
+        {
+          "x": 107,
+          "y": -887,
+          "z": 0,
+          "mode": "foot",
+          "action": "combat"
+        },
+        {
+          "x": 105,
+          "y": -906,
+          "z": 0,
+          "mode": "foot",
+          "action": "combat"
+        }
+      ]
+    },
+    {
+      "id": "comm_024",
+      "source": "community_coords",
+      "monster": "湮灭棱镜",
+      "start_xyz": [
+        -516,
+        1704,
+        11
+      ],
+      "end_xyz": [
+        -595,
+        1822,
+        0
+      ],
+      "waypoints": [
+        {
+          "x": -516,
+          "y": 1704,
+          "z": 11,
+          "mode": "bike",
+          "action": "move"
+        },
+        {
+          "x": -575,
+          "y": 1801,
+          "z": 0,
+          "mode": "bike",
+          "action": "combat"
+        },
+        {
+          "x": -577,
+          "y": 1818,
+          "z": 0,
+          "mode": "foot",
+          "action": "combat"
+        },
+        {
+          "x": -595,
+          "y": 1822,
+          "z": 0,
+          "mode": "foot",
+          "action": "combat"
+        }
+      ]
+    },
+    {
+      "id": "comm_025",
+      "source": "community_coords",
+      "monster": "衍射棱镜",
+      "start_xyz": [
+        -436,
+        1814,
+        -108
+      ],
+      "end_xyz": [
+        -471,
+        1996,
+        0
+      ],
+      "waypoints": [
+        {
+          "x": -436,
+          "y": 1814,
+          "z": -108,
+          "mode": "bike",
+          "action": "move"
+        },
+        {
+          "x": -510,
+          "y": 1976,
+          "z": 0,
+          "mode": "bike",
+          "action": "combat"
+        },
+        {
+          "x": -526,
+          "y": 1972,
+          "z": 0,
+          "mode": "foot",
+          "action": "combat"
+        },
+        {
+          "x": -471,
+          "y": 1996,
+          "z": 0,
+          "mode": "foot",
+          "action": "combat"
+        }
+      ]
+    },
+    {
+      "id": "comm_026",
+      "source": "community_coords",
+      "monster": "衍射棱镜",
+      "start_xyz": [
+        2010,
+        3001,
+        -32
+      ],
+      "end_xyz": [
+        1850,
+        2948,
+        0
+      ],
+      "waypoints": [
+        {
+          "x": 2010,
+          "y": 3001,
+          "z": -32,
+          "mode": "bike",
+          "action": "move"
+        },
+        {
+          "x": 1859,
+          "y": 2940,
+          "z": 0,
+          "mode": "bike",
+          "action": "combat"
+        },
+        {
+          "x": 1853,
+          "y": 2946,
+          "z": 0,
+          "mode": "foot",
+          "action": "combat"
+        },
+        {
+          "x": 1850,
+          "y": 2948,
+          "z": 0,
+          "mode": "foot",
+          "action": "combat"
+        }
+      ]
+    },
+    {
+      "id": "comm_027",
+      "source": "community_coords",
+      "monster": "冷凝棱镜",
+      "start_xyz": [
+        2077,
+        3176,
+        -50
+      ],
+      "end_xyz": [
+        1949,
+        3167,
+        0
+      ],
+      "waypoints": [
+        {
+          "x": 2077,
+          "y": 3176,
+          "z": -50,
+          "mode": "bike",
+          "action": "move"
+        },
+        {
+          "x": 2122,
+          "y": 3226,
+          "z": 0,
+          "mode": "bike",
+          "action": "combat"
+        },
+        {
+          "x": 2115,
+          "y": 3234,
+          "z": 0,
+          "mode": "foot",
+          "action": "combat"
+        },
+        {
+          "x": 1949,
+          "y": 3167,
+          "z": 0,
+          "mode": "bike",
+          "action": "combat"
+        }
+      ]
+    },
+    {
+      "id": "comm_028",
+      "source": "community_coords",
+      "monster": "冷凝棱镜",
+      "start_xyz": [
+        2340,
+        3488,
+        2
+      ],
+      "end_xyz": [
+        2431,
+        3408,
+        0
+      ],
+      "waypoints": [
+        {
+          "x": 2340,
+          "y": 3488,
+          "z": 2,
+          "mode": "bike",
+          "action": "move"
+        },
+        {
+          "x": 2407,
+          "y": 3411,
+          "z": 0,
+          "mode": "bike",
+          "action": "combat"
+        },
+        {
+          "x": 2431,
+          "y": 3408,
+          "z": 0,
+          "mode": "foot",
+          "action": "combat"
+        }
+      ]
+    },
+    {
+      "id": "comm_029",
+      "source": "community_coords",
+      "monster": "湮灭棱镜",
+      "start_xyz": [
+        2340,
+        3488,
+        2
+      ],
+      "end_xyz": [
+        2165,
+        3524,
+        0
+      ],
+      "waypoints": [
+        {
+          "x": 2340,
+          "y": 3488,
+          "z": 2,
+          "mode": "bike",
+          "action": "move"
+        },
+        {
+          "x": 2165,
+          "y": 3524,
+          "z": 0,
+          "mode": "bike",
+          "action": "combat"
+        }
+      ]
+    },
+    {
+      "id": "comm_030",
+      "source": "community_coords",
+      "monster": "热熔棱镜",
+      "start_xyz": [
+        -756,
+        1273,
+        50
+      ],
+      "end_xyz": [
+        -762,
+        1184,
+        0
+      ],
+      "waypoints": [
+        {
+          "x": -756,
+          "y": 1273,
+          "z": 50,
+          "mode": "bike",
+          "action": "move"
+        },
+        {
+          "x": -692,
+          "y": 1245,
+          "z": 0,
+          "mode": "bike",
+          "action": "combat"
+        },
+        {
+          "x": -755,
+          "y": 1177,
+          "z": 0,
+          "mode": "bike",
+          "action": "combat"
+        },
+        {
+          "x": -762,
+          "y": 1184,
+          "z": 0,
+          "mode": "foot",
+          "action": "combat"
+        }
+      ]
+    },
+    {
+      "id": "comm_031",
+      "source": "community_coords",
+      "monster": "热熔棱镜",
+      "start_xyz": [
+        -692,
+        668,
+        64
+      ],
+      "end_xyz": [
+        -595,
+        588,
+        0
+      ],
+      "waypoints": [
+        {
+          "x": -692,
+          "y": 668,
+          "z": 64,
+          "mode": "bike",
+          "action": "move"
+        },
+        {
+          "x": -595,
+          "y": 588,
+          "z": 0,
+          "mode": "bike",
+          "action": "combat"
+        }
+      ]
+    },
+    {
+      "id": "comm_032",
+      "source": "community_coords",
+      "monster": "冷凝棱镜",
+      "start_xyz": [
+        -692,
+        668,
+        64
+      ],
+      "end_xyz": [
+        -924,
+        668,
+        0
+      ],
+      "waypoints": [
+        {
+          "x": -692,
+          "y": 668,
+          "z": 64,
+          "mode": "bike",
+          "action": "move"
+        },
+        {
+          "x": -852,
+          "y": 790,
+          "z": 0,
+          "mode": "bike",
+          "action": "combat"
+        },
+        {
+          "x": -924,
+          "y": 668,
+          "z": 0,
+          "mode": "bike",
+          "action": "combat"
+        }
+      ]
+    },
+    {
+      "id": "comm_033",
+      "source": "community_coords",
+      "monster": "衍射棱镜",
+      "start_xyz": [
+        -215,
+        1860,
+        -177
+      ],
+      "end_xyz": [
+        -189,
+        1753,
+        0
+      ],
+      "waypoints": [
+        {
+          "x": -215,
+          "y": 1860,
+          "z": -177,
+          "mode": "foot",
+          "action": "move"
+        },
+        {
+          "x": -239,
+          "y": 1879,
+          "z": 0,
+          "mode": "foot",
+          "action": "combat"
+        },
+        {
+          "x": -245,
+          "y": 1884,
+          "z": 0,
+          "mode": "foot",
+          "action": "combat"
+        },
+        {
+          "x": -189,
+          "y": 1753,
+          "z": 0,
+          "mode": "bike",
+          "action": "combat"
+        }
+      ]
+    },
+    {
+      "id": "comm_034",
+      "source": "community_coords",
+      "monster": "巡哨机傀",
+      "start_xyz": [
+        -46,
+        -306,
+        232
+      ],
+      "end_xyz": [
+        -166,
+        -350,
+        0
+      ],
+      "waypoints": [
+        {
+          "x": -46,
+          "y": -306,
+          "z": 232,
+          "mode": "bike",
+          "action": "move"
+        },
+        {
+          "x": -148,
+          "y": -375,
+          "z": 0,
+          "mode": "bike",
+          "action": "combat"
+        },
+        {
+          "x": -166,
+          "y": -350,
+          "z": 0,
+          "mode": "foot",
+          "action": "combat"
+        }
+      ]
+    },
+    {
+      "id": "comm_035",
+      "source": "community_coords",
+      "monster": "衍射棱镜",
+      "start_xyz": [
+        -46,
+        -306,
+        232
+      ],
+      "end_xyz": [
+        99,
+        -424,
+        0
+      ],
+      "waypoints": [
+        {
+          "x": -46,
+          "y": -306,
+          "z": 232,
+          "mode": "bike",
+          "action": "move"
+        },
+        {
+          "x": 99,
+          "y": -424,
+          "z": 0,
+          "mode": "bike",
+          "action": "combat"
+        }
+      ]
+    },
+    {
+      "id": "comm_036",
+      "source": "community_coords",
+      "monster": "冷凝棱镜",
+      "start_xyz": [
+        -1357,
+        746,
+        115
+      ],
+      "end_xyz": [
+        -1392,
+        909,
+        0
+      ],
+      "waypoints": [
+        {
+          "x": -1357,
+          "y": 746,
+          "z": 115,
+          "mode": "bike",
+          "action": "move"
+        },
+        {
+          "x": -1384,
+          "y": 873,
+          "z": 0,
+          "mode": "bike",
+          "action": "combat"
+        },
+        {
+          "x": -1357,
+          "y": 878,
+          "z": 0,
+          "mode": "foot",
+          "action": "combat"
+        },
+        {
+          "x": -1392,
+          "y": 909,
+          "z": 0,
+          "mode": "foot",
+          "action": "combat"
+        }
+      ]
+    },
+    {
+      "id": "comm_037",
+      "source": "community_coords",
+      "monster": "衍射棱镜",
+      "start_xyz": [
+        -80,
+        1691,
+        89
+      ],
+      "end_xyz": [
+        -186,
+        1744,
+        0
+      ],
+      "waypoints": [
+        {
+          "x": -80,
+          "y": 1691,
+          "z": 89,
+          "mode": "bike",
+          "action": "move"
+        },
+        {
+          "x": -186,
+          "y": 1744,
+          "z": 0,
+          "mode": "bike",
+          "action": "combat"
+        }
+      ]
+    },
+    {
+      "id": "comm_038",
+      "source": "community_coords",
+      "monster": "衍射棱镜",
+      "start_xyz": [
+        -80,
+        1691,
+        89
+      ],
+      "end_xyz": [
+        88,
+        1561,
+        0
+      ],
+      "waypoints": [
+        {
+          "x": -80,
+          "y": 1691,
+          "z": 89,
+          "mode": "bike",
+          "action": "move"
+        },
+        {
+          "x": 87,
+          "y": 1560,
+          "z": 0,
+          "mode": "bike",
+          "action": "combat"
+        },
+        {
+          "x": 88,
+          "y": 1561,
+          "z": 0,
+          "mode": "foot",
+          "action": "combat"
+        }
+      ]
+    },
+    {
+      "id": "comm_039",
+      "source": "community_coords",
+      "monster": "巡哨机傀",
+      "start_xyz": [
+        -112,
+        702,
+        53
+      ],
+      "end_xyz": [
+        -254,
+        561,
+        0
+      ],
+      "waypoints": [
+        {
+          "x": -112,
+          "y": 702,
+          "z": 53,
+          "mode": "bike",
+          "action": "move"
+        },
+        {
+          "x": -129,
+          "y": 567,
+          "z": 0,
+          "mode": "bike",
+          "action": "combat"
+        },
+        {
+          "x": -205,
+          "y": 533,
+          "z": 0,
+          "mode": "bike",
+          "action": "combat"
+        },
+        {
+          "x": -254,
+          "y": 561,
+          "z": 0,
+          "mode": "foot",
+          "action": "combat"
+        }
+      ]
+    },
+    {
+      "id": "comm_040",
+      "source": "community_coords",
+      "monster": "冷凝棱镜",
+      "start_xyz": [
+        -735,
+        -23,
+        205
+      ],
+      "end_xyz": [
+        -697,
+        5,
+        0
+      ],
+      "waypoints": [
+        {
+          "x": -735,
+          "y": -23,
+          "z": 205,
+          "mode": "foot",
+          "action": "move"
+        },
+        {
+          "x": -708,
+          "y": -15,
+          "z": 0,
+          "mode": "foot",
+          "action": "combat"
+        },
+        {
+          "x": -697,
+          "y": 5,
+          "z": 0,
+          "mode": "foot",
+          "action": "combat"
+        }
+      ]
+    },
+    {
+      "id": "comm_041",
+      "source": "community_coords",
+      "monster": "湮灭棱镜",
+      "start_xyz": [
+        -452,
+        -269,
+        252
+      ],
+      "end_xyz": [
+        -379,
+        -349,
+        0
+      ],
+      "waypoints": [
+        {
+          "x": -452,
+          "y": -269,
+          "z": 252,
+          "mode": "bike",
+          "action": "move"
+        },
+        {
+          "x": -445,
+          "y": -196,
+          "z": 0,
+          "mode": "bike",
+          "action": "combat"
+        },
+        {
+          "x": -379,
+          "y": -349,
+          "z": 0,
+          "mode": "bike",
+          "action": "combat"
+        }
+      ]
+    },
+    {
+      "id": "comm_042",
+      "source": "community_coords",
+      "monster": "湮灭棱镜",
+      "start_xyz": [
+        -783,
+        2912,
+        65
+      ],
+      "end_xyz": [
+        -875,
+        2937,
+        0
+      ],
+      "waypoints": [
+        {
+          "x": -783,
+          "y": 2912,
+          "z": 65,
+          "mode": "bike",
+          "action": "move"
+        },
+        {
+          "x": -870,
+          "y": 2944,
+          "z": 0,
+          "mode": "bike",
+          "action": "combat"
+        },
+        {
+          "x": -875,
+          "y": 2937,
+          "z": 0,
+          "mode": "foot",
+          "action": "combat"
+        }
+      ]
+    },
+    {
+      "id": "comm_043",
+      "source": "community_coords",
+      "monster": "冷凝棱镜",
+      "start_xyz": [
+        2372,
+        3188,
+        -61
+      ],
+      "end_xyz": [
+        2429,
+        3151,
+        0
+      ],
+      "waypoints": [
+        {
+          "x": 2372,
+          "y": 3188,
+          "z": -61,
+          "mode": "foot",
+          "action": "move"
+        },
+        {
+          "x": 2428,
+          "y": 3177,
+          "z": 0,
+          "mode": "foot",
+          "action": "combat"
+        },
+        {
+          "x": 2429,
+          "y": 3151,
+          "z": 0,
+          "mode": "foot",
+          "action": "combat"
+        }
+      ]
+    },
+    {
+      "id": "comm_044",
+      "source": "community_coords",
+      "monster": "湮灭棱镜",
+      "start_xyz": [
+        2240,
+        3074,
+        -54
+      ],
+      "end_xyz": [
+        2266,
+        2947,
+        0
+      ],
+      "waypoints": [
+        {
+          "x": 2240,
+          "y": 3074,
+          "z": -54,
+          "mode": "bike",
+          "action": "move"
+        },
+        {
+          "x": 2272,
+          "y": 2956,
+          "z": 0,
+          "mode": "bike",
+          "action": "combat"
+        },
+        {
+          "x": 2266,
+          "y": 2947,
+          "z": 0,
+          "mode": "foot",
+          "action": "combat"
+        }
+      ]
+    },
+    {
+      "id": "comm_045",
+      "source": "community_coords",
+      "monster": "冷凝棱镜",
+      "start_xyz": [
+        2891,
+        2887,
+        68
+      ],
+      "end_xyz": [
+        2849,
+        2747,
+        0
+      ],
+      "waypoints": [
+        {
+          "x": 2891,
+          "y": 2887,
+          "z": 68,
+          "mode": "bike",
+          "action": "move"
+        },
+        {
+          "x": 2850,
+          "y": 2769,
+          "z": 0,
+          "mode": "bike",
+          "action": "combat"
+        },
+        {
+          "x": 2849,
+          "y": 2747,
+          "z": 0,
+          "mode": "foot",
+          "action": "combat"
+        }
+      ]
+    },
+    {
+      "id": "comm_046",
+      "source": "community_coords",
+      "monster": "冷凝棱镜",
+      "start_xyz": [
+        2755,
+        3474,
+        121
+      ],
+      "end_xyz": [
+        2726,
+        3508,
+        0
+      ],
+      "waypoints": [
+        {
+          "x": 2755,
+          "y": 3474,
+          "z": 121,
+          "mode": "foot",
+          "action": "move"
+        },
+        {
+          "x": 2730,
+          "y": 3499,
+          "z": 0,
+          "mode": "foot",
+          "action": "combat"
+        },
+        {
+          "x": 2726,
+          "y": 3508,
+          "z": 0,
+          "mode": "foot",
+          "action": "combat"
+        }
+      ]
+    },
+    {
+      "id": "comm_047",
+      "source": "community_coords",
+      "monster": "冷凝棱镜",
+      "start_xyz": [
+        279,
+        789,
+        1
+      ],
+      "end_xyz": [
+        205,
+        947,
+        0
+      ],
+      "waypoints": [
+        {
+          "x": 279,
+          "y": 789,
+          "z": 1,
+          "mode": "bike",
+          "action": "move"
+        },
+        {
+          "x": 205,
+          "y": 947,
+          "z": 0,
+          "mode": "bike",
+          "action": "combat"
+        }
+      ]
+    },
+    {
+      "id": "comm_048",
+      "source": "community_coords",
+      "monster": "巡哨机傀",
+      "start_xyz": [
+        279,
+        789,
+        1
+      ],
+      "end_xyz": [
+        176,
+        632,
+        0
+      ],
+      "waypoints": [
+        {
+          "x": 279,
+          "y": 789,
+          "z": 1,
+          "mode": "bike",
+          "action": "move"
+        },
+        {
+          "x": 176,
+          "y": 632,
+          "z": 0,
+          "mode": "bike",
+          "action": "combat"
+        }
+      ]
+    },
+    {
+      "id": "comm_049",
+      "source": "community_coords",
+      "monster": "气动棱镜",
+      "start_xyz": [
+        7093,
+        3095,
+        3
+      ],
+      "end_xyz": [
+        6978,
+        2826,
+        0
+      ],
+      "waypoints": [
+        {
+          "x": 7093,
+          "y": 3095,
+          "z": 3,
+          "mode": "bike",
+          "action": "move"
+        },
+        {
+          "x": 6978,
+          "y": 2826,
+          "z": 0,
+          "mode": "bike",
+          "action": "combat"
+        }
+      ]
+    },
+    {
+      "id": "comm_050",
+      "source": "community_coords",
+      "monster": "气动棱镜",
+      "start_xyz": [
+        7093,
+        3095,
+        3
+      ],
+      "end_xyz": [
+        7365,
+        2974,
+        0
+      ],
+      "waypoints": [
+        {
+          "x": 7093,
+          "y": 3095,
+          "z": 3,
+          "mode": "bike",
+          "action": "move"
+        },
+        {
+          "x": 7365,
+          "y": 2974,
+          "z": 0,
+          "mode": "bike",
+          "action": "combat"
+        }
+      ]
+    },
+    {
+      "id": "comm_051",
+      "source": "community_coords",
+      "monster": "热熔棱镜",
+      "start_xyz": [
+        -1124,
+        441,
+        71
+      ],
+      "end_xyz": [
+        -1095,
+        499,
+        0
+      ],
+      "waypoints": [
+        {
+          "x": -1124,
+          "y": 441,
+          "z": 71,
+          "mode": "foot",
+          "action": "move"
+        },
+        {
+          "x": -1113,
+          "y": 488,
+          "z": 0,
+          "mode": "foot",
+          "action": "combat"
+        },
+        {
+          "x": -1095,
+          "y": 499,
+          "z": 0,
+          "mode": "foot",
+          "action": "combat"
+        }
+      ]
+    },
+    {
+      "id": "comm_052",
+      "source": "community_coords",
+      "monster": "衍射棱镜",
+      "start_xyz": [
+        -620,
+        2506,
+        169
+      ],
+      "end_xyz": [
+        -434,
+        2441,
+        0
+      ],
+      "waypoints": [
+        {
+          "x": -620,
+          "y": 2506,
+          "z": 169,
+          "mode": "bike",
+          "action": "move"
+        },
+        {
+          "x": -525,
+          "y": 2505,
+          "z": 0,
+          "mode": "bike",
+          "action": "combat"
+        },
+        {
+          "x": -434,
+          "y": 2441,
+          "z": 0,
+          "mode": "bike",
+          "action": "combat"
+        }
+      ]
+    },
+    {
+      "id": "comm_053",
+      "source": "community_coords",
+      "monster": "冷凝棱镜",
+      "start_xyz": [
+        2845,
+        3189,
+        9
+      ],
+      "end_xyz": [
+        2770,
+        3160,
+        0
+      ],
+      "waypoints": [
+        {
+          "x": 2845,
+          "y": 3189,
+          "z": 9,
+          "mode": "foot",
+          "action": "move"
+        },
+        {
+          "x": 2790,
+          "y": 3156,
+          "z": 0,
+          "mode": "foot",
+          "action": "combat"
+        },
+        {
+          "x": 2770,
+          "y": 3160,
+          "z": 0,
+          "mode": "foot",
+          "action": "combat"
+        }
+      ]
+    },
+    {
+      "id": "comm_054",
+      "source": "community_coords",
+      "monster": "巡哨机傀",
+      "start_xyz": [
+        852,
+        2561,
+        80
+      ],
+      "end_xyz": [
+        1016,
+        2396,
+        0
+      ],
+      "waypoints": [
+        {
+          "x": 852,
+          "y": 2561,
+          "z": 80,
+          "mode": "bike",
+          "action": "move"
+        },
+        {
+          "x": 978,
+          "y": 2515,
+          "z": 0,
+          "mode": "bike",
+          "action": "combat"
+        },
+        {
+          "x": 1016,
+          "y": 2396,
+          "z": 0,
+          "mode": "bike",
+          "action": "combat"
+        }
+      ]
+    },
+    {
+      "id": "comm_055",
+      "source": "community_coords",
+      "monster": "衍射棱镜",
+      "start_xyz": [
+        2552,
+        3363,
+        -7
+      ],
+      "end_xyz": [
+        2539,
+        3287,
+        0
+      ],
+      "waypoints": [
+        {
+          "x": 2552,
+          "y": 3363,
+          "z": -7,
+          "mode": "bike",
+          "action": "move"
+        },
+        {
+          "x": 2538,
+          "y": 3296,
+          "z": 0,
+          "mode": "bike",
+          "action": "combat"
+        },
+        {
+          "x": 2539,
+          "y": 3287,
+          "z": 0,
+          "mode": "foot",
+          "action": "combat"
+        }
+      ]
+    },
+    {
+      "id": "comm_056",
+      "source": "community_coords",
+      "monster": "巡哨机傀",
+      "start_xyz": [
+        -88,
+        462,
+        69
+      ],
+      "end_xyz": [
+        -236,
+        472,
+        0
+      ],
+      "waypoints": [
+        {
+          "x": -88,
+          "y": 462,
+          "z": 69,
+          "mode": "foot",
+          "action": "move"
+        },
+        {
+          "x": -68,
+          "y": 478,
+          "z": 0,
+          "mode": "foot",
+          "action": "combat"
+        },
+        {
+          "x": -236,
+          "y": 472,
+          "z": 0,
+          "mode": "bike",
+          "action": "combat"
+        }
+      ]
+    },
+    {
+      "id": "comm_057",
+      "source": "community_coords",
+      "monster": "冷凝棱镜",
+      "start_xyz": [
+        679,
+        2459,
+        12
+      ],
+      "end_xyz": [
+        443,
+        2516,
+        0
+      ],
+      "waypoints": [
+        {
+          "x": 679,
+          "y": 2459,
+          "z": 12,
+          "mode": "bike",
+          "action": "move"
+        },
+        {
+          "x": 466,
+          "y": 2561,
+          "z": 0,
+          "mode": "bike",
+          "action": "combat"
+        },
+        {
+          "x": 443,
+          "y": 2516,
+          "z": 0,
+          "mode": "foot",
+          "action": "combat"
+        }
+      ]
+    },
+    {
+      "id": "comm_058",
+      "source": "community_coords",
+      "monster": "巡哨机傀",
+      "start_xyz": [
+        -448,
+        50,
+        172
+      ],
+      "end_xyz": [
+        -544,
+        112,
+        0
+      ],
+      "waypoints": [
+        {
+          "x": -448,
+          "y": 50,
+          "z": 172,
+          "mode": "bike",
+          "action": "move"
+        },
+        {
+          "x": -544,
+          "y": 112,
+          "z": 0,
+          "mode": "bike",
+          "action": "combat"
+        }
+      ]
+    },
+    {
+      "id": "comm_059",
+      "source": "community_coords",
+      "monster": "巡哨机傀",
+      "start_xyz": [
+        -448,
+        50,
+        172
+      ],
+      "end_xyz": [
+        -428,
+        -92,
+        0
+      ],
+      "waypoints": [
+        {
+          "x": -448,
+          "y": 50,
+          "z": 172,
+          "mode": "bike",
+          "action": "move"
+        },
+        {
+          "x": -428,
+          "y": -92,
+          "z": 0,
+          "mode": "bike",
+          "action": "combat"
+        }
+      ]
+    },
+    {
+      "id": "comm_060",
+      "source": "community_coords",
+      "monster": "巡哨机傀",
+      "start_xyz": [
+        -193,
+        2590,
+        83
+      ],
+      "end_xyz": [
+        -93,
+        2564,
+        0
+      ],
+      "waypoints": [
+        {
+          "x": -193,
+          "y": 2590,
+          "z": 83,
+          "mode": "bike",
+          "action": "move"
+        },
+        {
+          "x": -93,
+          "y": 2564,
+          "z": 0,
+          "mode": "bike",
+          "action": "combat"
+        }
+      ]
+    },
+    {
+      "id": "comm_061",
+      "source": "community_coords",
+      "monster": "巡哨机傀",
+      "start_xyz": [
+        -193,
+        2590,
+        83
+      ],
+      "end_xyz": [
+        -346,
+        2588,
+        0
+      ],
+      "waypoints": [
+        {
+          "x": -193,
+          "y": 2590,
+          "z": 83,
+          "mode": "bike",
+          "action": "move"
+        },
+        {
+          "x": -346,
+          "y": 2588,
+          "z": 0,
+          "mode": "bike",
+          "action": "combat"
+        }
+      ]
+    },
+    {
+      "id": "comm_062",
+      "source": "community_coords",
+      "monster": "气动棱镜",
+      "start_xyz": [
+        2346,
+        -277,
+        156
+      ],
+      "end_xyz": [
+        2506,
+        -425,
+        0
+      ],
+      "waypoints": [
+        {
+          "x": 2346,
+          "y": -277,
+          "z": 156,
+          "mode": "bike",
+          "action": "move"
+        },
+        {
+          "x": 2506,
+          "y": -425,
+          "z": 0,
+          "mode": "bike",
+          "action": "combat"
+        }
+      ]
+    },
+    {
+      "id": "comm_063",
+      "source": "community_coords",
+      "monster": "湮灭棱镜",
+      "start_xyz": [
+        -286,
+        1892,
+        15
+      ],
+      "end_xyz": [
+        -293,
+        1939,
+        0
+      ],
+      "waypoints": [
+        {
+          "x": -286,
+          "y": 1892,
+          "z": 15,
+          "mode": "foot",
+          "action": "move"
+        },
+        {
+          "x": -293,
+          "y": 1939,
+          "z": 0,
+          "mode": "foot",
+          "action": "combat"
+        }
+      ]
+    },
+    {
+      "id": "comm_064",
+      "source": "community_coords",
+      "monster": "气动棱镜",
+      "start_xyz": [
+        6870,
+        4385,
+        25
+      ],
+      "end_xyz": [
+        7024,
+        4510,
+        0
+      ],
+      "waypoints": [
+        {
+          "x": 6870,
+          "y": 4385,
+          "z": 25,
+          "mode": "bike",
+          "action": "move"
+        },
+        {
+          "x": 7024,
+          "y": 4510,
+          "z": 0,
+          "mode": "bike",
+          "action": "combat"
+        }
+      ]
+    },
+    {
+      "id": "comm_065",
+      "source": "community_coords",
+      "monster": "气动棱镜",
+      "start_xyz": [
+        7286,
+        3882,
+        28
+      ],
+      "end_xyz": [
+        7415,
+        3579,
+        0
+      ],
+      "waypoints": [
+        {
+          "x": 7286,
+          "y": 3882,
+          "z": 28,
+          "mode": "bike",
+          "action": "move"
+        },
+        {
+          "x": 7415,
+          "y": 3579,
+          "z": 0,
+          "mode": "bike",
+          "action": "combat"
+        }
+      ]
+    },
+    {
+      "id": "comm_066",
+      "source": "community_coords",
+      "monster": "热熔棱镜",
+      "start_xyz": [
+        -610,
+        1067,
+        4
+      ],
+      "end_xyz": [
+        -612,
+        1206,
+        0
+      ],
+      "waypoints": [
+        {
+          "x": -610,
+          "y": 1067,
+          "z": 4,
+          "mode": "bike",
+          "action": "move"
+        },
+        {
+          "x": -612,
+          "y": 1206,
+          "z": 0,
+          "mode": "bike",
+          "action": "combat"
+        }
+      ]
+    },
+    {
+      "id": "comm_067",
+      "source": "community_coords",
+      "monster": "热熔棱镜",
+      "start_xyz": [
+        -310,
+        2117,
+        23
+      ],
+      "end_xyz": [
+        -469,
+        2008,
+        0
+      ],
+      "waypoints": [
+        {
+          "x": -310,
+          "y": 2117,
+          "z": 23,
+          "mode": "bike",
+          "action": "move"
+        },
+        {
+          "x": -469,
+          "y": 2008,
+          "z": 0,
+          "mode": "bike",
+          "action": "combat"
+        }
+      ]
+    },
+    {
+      "id": "comm_068",
+      "source": "community_coords",
+      "monster": "热熔棱镜",
+      "start_xyz": [
+        -448,
+        2794,
+        82
+      ],
+      "end_xyz": [
+        -481,
+        2717,
+        0
+      ],
+      "waypoints": [
+        {
+          "x": -448,
+          "y": 2794,
+          "z": 82,
+          "mode": "bike",
+          "action": "move"
+        },
+        {
+          "x": -481,
+          "y": 2717,
+          "z": 0,
+          "mode": "bike",
+          "action": "combat"
+        }
+      ]
+    },
+    {
+      "id": "comm_069",
+      "source": "community_coords",
+      "monster": "热熔棱镜",
+      "start_xyz": [
+        2430,
+        2904,
+        0
+      ],
+      "end_xyz": [
+        2422,
+        2942,
+        0
+      ],
+      "waypoints": [
+        {
+          "x": 2430,
+          "y": 2904,
+          "z": 0,
+          "mode": "foot",
+          "action": "move"
+        },
+        {
+          "x": 2422,
+          "y": 2942,
+          "z": 0,
+          "mode": "foot",
+          "action": "combat"
+        }
+      ]
+    },
+    {
+      "id": "comm_070",
+      "source": "community_coords",
+      "monster": "热熔棱镜",
+      "start_xyz": [
+        -563,
+        -560,
+        353
+      ],
+      "end_xyz": [
+        -425,
+        -477,
+        0
+      ],
+      "waypoints": [
+        {
+          "x": -563,
+          "y": -560,
+          "z": 353,
+          "mode": "bike",
+          "action": "move"
+        },
+        {
+          "x": -425,
+          "y": -477,
+          "z": 0,
+          "mode": "bike",
+          "action": "combat"
+        }
+      ]
+    },
+    {
+      "id": "comm_071",
+      "source": "community_coords",
+      "monster": "衍射棱镜",
+      "start_xyz": [
+        237,
+        -253,
+        45
+      ],
+      "end_xyz": [
+        221,
+        -393,
+        0
+      ],
+      "waypoints": [
+        {
+          "x": 237,
+          "y": -253,
+          "z": 45,
+          "mode": "bike",
+          "action": "move"
+        },
+        {
+          "x": 221,
+          "y": -393,
+          "z": 0,
+          "mode": "bike",
+          "action": "combat"
+        }
+      ]
+    },
+    {
+      "id": "comm_072",
+      "source": "community_coords",
+      "monster": "冷凝棱镜",
+      "start_xyz": [
+        -547,
+        293,
+        71
+      ],
+      "end_xyz": [
+        -480,
+        280,
+        0
+      ],
+      "waypoints": [
+        {
+          "x": -547,
+          "y": 293,
+          "z": 71,
+          "mode": "bike",
+          "action": "move"
+        },
+        {
+          "x": -480,
+          "y": 280,
+          "z": 0,
+          "mode": "bike",
+          "action": "combat"
+        }
+      ]
+    },
+    {
+      "id": "comm_073",
+      "source": "community_coords",
+      "monster": "冷凝棱镜",
+      "start_xyz": [
+        -170,
+        217,
+        39
+      ],
+      "end_xyz": [
+        -152,
+        265,
+        0
+      ],
+      "waypoints": [
+        {
+          "x": -170,
+          "y": 217,
+          "z": 39,
+          "mode": "foot",
+          "action": "move"
+        },
+        {
+          "x": -152,
+          "y": 265,
+          "z": 0,
+          "mode": "foot",
+          "action": "combat"
+        }
+      ]
+    },
+    {
+      "id": "comm_074",
+      "source": "community_coords",
+      "monster": "冷凝棱镜",
+      "start_xyz": [
+        -294,
+        995,
+        27
+      ],
+      "end_xyz": [
+        -220,
+        858,
+        0
+      ],
+      "waypoints": [
+        {
+          "x": -294,
+          "y": 995,
+          "z": 27,
+          "mode": "bike",
+          "action": "move"
+        },
+        {
+          "x": -220,
+          "y": 858,
+          "z": 0,
+          "mode": "bike",
+          "action": "combat"
+        }
+      ]
+    },
+    {
+      "id": "comm_075",
+      "source": "community_coords",
+      "monster": "冷凝棱镜",
+      "start_xyz": [
+        294,
+        2759,
+        30
+      ],
+      "end_xyz": [
+        453,
+        2572,
+        0
+      ],
+      "waypoints": [
+        {
+          "x": 294,
+          "y": 2759,
+          "z": 30,
+          "mode": "bike",
+          "action": "move"
+        },
+        {
+          "x": 453,
+          "y": 2572,
+          "z": 0,
+          "mode": "bike",
+          "action": "combat"
+        }
+      ]
+    },
+    {
+      "id": "comm_076",
+      "source": "community_coords",
+      "monster": "冷凝棱镜",
+      "start_xyz": [
+        -330,
+        3137,
+        67
+      ],
+      "end_xyz": [
+        -223,
+        3179,
+        0
+      ],
+      "waypoints": [
+        {
+          "x": -330,
+          "y": 3137,
+          "z": 67,
+          "mode": "bike",
+          "action": "move"
+        },
+        {
+          "x": -223,
+          "y": 3179,
+          "z": 0,
+          "mode": "bike",
+          "action": "combat"
+        }
+      ]
+    },
+    {
+      "id": "comm_077",
+      "source": "community_coords",
+      "monster": "巡哨机傀",
+      "start_xyz": [
+        -1159,
+        2130,
+        6
+      ],
+      "end_xyz": [
+        -1132,
+        2181,
+        0
+      ],
+      "waypoints": [
+        {
+          "x": -1159,
+          "y": 2130,
+          "z": 6,
+          "mode": "foot",
+          "action": "move"
+        },
+        {
+          "x": -1132,
+          "y": 2181,
+          "z": 0,
+          "mode": "foot",
+          "action": "combat"
+        }
+      ]
+    },
+    {
+      "id": "comm_078",
+      "source": "community_coords",
+      "monster": "巡哨机傀",
+      "start_xyz": [
+        -1345,
+        2116,
+        34
+      ],
+      "end_xyz": [
+        -1321,
+        1916,
+        0
+      ],
+      "waypoints": [
+        {
+          "x": -1345,
+          "y": 2116,
+          "z": 34,
+          "mode": "bike",
+          "action": "move"
+        },
+        {
+          "x": -1321,
+          "y": 1916,
+          "z": 0,
+          "mode": "bike",
+          "action": "combat"
+        }
+      ]
+    },
+    {
+      "id": "comm_079",
+      "source": "community_coords",
+      "monster": "巡哨机傀",
+      "start_xyz": [
+        -76,
+        2959,
+        74
+      ],
+      "end_xyz": [
+        32,
+        2928,
+        0
+      ],
+      "waypoints": [
+        {
+          "x": -76,
+          "y": 2959,
+          "z": 74,
+          "mode": "bike",
+          "action": "move"
+        },
+        {
+          "x": 32,
+          "y": 2928,
+          "z": 0,
+          "mode": "bike",
+          "action": "combat"
+        }
+      ]
+    },
+    {
+      "id": "comm_080",
+      "source": "community_coords",
+      "monster": "巡哨机傀",
+      "start_xyz": [
+        320,
+        3105,
+        29
+      ],
+      "end_xyz": [
+        308,
+        3151,
+        0
+      ],
+      "waypoints": [
+        {
+          "x": 320,
+          "y": 3105,
+          "z": 29,
+          "mode": "foot",
+          "action": "move"
+        },
+        {
+          "x": 308,
+          "y": 3151,
+          "z": 0,
+          "mode": "foot",
+          "action": "combat"
+        }
+      ]
+    },
+    {
+      "id": "comm_081",
+      "source": "community_coords",
+      "monster": "巡哨机傀",
+      "start_xyz": [
+        199,
+        2902,
+        30
+      ],
+      "end_xyz": [
+        235,
+        2912,
+        0
+      ],
+      "waypoints": [
+        {
+          "x": 199,
+          "y": 2902,
+          "z": 30,
+          "mode": "foot",
+          "action": "move"
+        },
+        {
+          "x": 235,
+          "y": 2912,
+          "z": 0,
+          "mode": "foot",
+          "action": "combat"
+        }
+      ]
+    }
+  ]
+}

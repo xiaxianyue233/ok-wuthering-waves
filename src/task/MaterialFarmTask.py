@@ -1090,13 +1090,18 @@ class MaterialFarmTask(WWOneTimeTask, BaseCombatTask):
                         last_minimap_gray = cur_gray
                     last_pos_check = now
 
-                    if not moved or (not actively_climbing and self.find_one('on_the_wall', threshold=0.7)):
+                    on_wall = not actively_climbing and bool(self.find_one('on_the_wall', threshold=0.7))
+                    if not moved or on_wall:
                         stuck_count += 1
                         logger.info(
-                            f'MaterialFarmTask: 步行受阻 #{stuck_count} (dist_ratio={dist_ratio:.2f}, z={z_rel}, dxy={dxy}, dz={dz})'
+                            f'MaterialFarmTask: 步行受阻 #{stuck_count} (dist_ratio={dist_ratio:.2f}, z={z_rel}, on_wall={on_wall}, dxy={dxy}, dz={dz})'
                         )
                         self._stop_movement(current_direction)
                         current_direction = None
+                        # 挂在屋檐/内倾崖壁上且无向上攀爬位移时，先按 X 松手脱墙，避免切向绕障原地粘墙耗尽体力
+                        if on_wall:
+                            self.log_info('检测到挂在屋檐/内倾崖壁无法上攀，按 X 松手脱墙后再绕障')
+                            self.send_key('x', down_time=0.08, after_sleep=0.45)
                         # 若步行遇到深谷/冰裂/大坡等不可步行地形且目标不在上方▲，尝试召唤科考摩托跨越
                         if (
                             use_vehicle
@@ -1169,6 +1174,9 @@ class MaterialFarmTask(WWOneTimeTask, BaseCombatTask):
             return 'arrived'
 
         use_vehicle = bool(self.config.get('智能使用载具/滑翔寻路', True))
+        is_community_skeleton = (segment or {}).get('source') == 'community_coords'
+        if is_community_skeleton:
+            self._nav_trace = []
         deadline = time.monotonic() + max(15.0, float(time_out))
         wp_idx = max(0, int(start_wp_idx))
         self._last_wp_idx = wp_idx
@@ -1226,12 +1234,19 @@ class MaterialFarmTask(WWOneTimeTask, BaseCombatTask):
                 wp = waypoints[wp_idx]
                 wp_xyz = (wp['x'], wp['y'], wp['z'])
                 dxy = horizontal_distance(cur_xyz, wp_xyz)
-                dz_target = wp['z'] - cur_xyz[2]
+                dz_target = 0.0 if (wp['z'] == 0 or is_community_skeleton) else (wp['z'] - cur_xyz[2])
                 _, dz_step = xyz_delta(last_xyz, cur_xyz)
                 last_xyz = cur_xyz
+                if is_community_skeleton:
+                    self._append_nav_trace(
+                        cur_xyz,
+                        mode='bike' if mounted else 'foot',
+                        action='glide' if (dz_step is not None and dz_step <= -3.5) else 'move',
+                    )
 
                 arrive_radius = 15.0 if mounted else 10.0
-                if dxy <= arrive_radius and abs(dz_target) <= 18.0:
+                z_ok = (wp['z'] == 0) or is_community_skeleton or (abs(dz_target) <= 22.0)
+                if dxy <= arrive_radius and z_ok:
                     self._last_wp_idx = wp_idx
                     if wp.get('action') == 'combat':
                         self._stop_movement(current_direction)
@@ -1526,17 +1541,19 @@ class MaterialFarmTask(WWOneTimeTask, BaseCombatTask):
 
                 # 优先匹配已录制路线或自动沉淀的历史成功路径，实现同信标零卡顿复现
                 nav_result = None
-                used_cached_route = False
+                used_verified_3d_route = False
                 matched_seg = None
                 if start_xyz is not None:
-                    if run_mode == MODE_HYBRID and route_name:
-                        matched_seg = route_store.find_matching_segment(route_name, start_xyz, monster=cur_monster)
-                    if matched_seg is None and auto_learn:
+                    # 1. 先查自动沉淀的实测 3D 轨迹（优先级最高）
+                    if auto_learn:
                         matched_seg = route_store.find_auto_learned_segment(cur_monster, start_xyz)
+                    # 2. 再查所选路线文件（优先其中的实测 3D 路段，其次社区坐标骨架）
+                    if matched_seg is None and route_name:
+                        matched_seg = route_store.find_matching_segment(route_name, start_xyz, monster=cur_monster)
                 if matched_seg is not None:
-                    used_cached_route = True
+                    used_verified_3d_route = matched_seg.get('source') in ('recorded', 'auto_learned')
                     self.log_info(
-                        f'命中已验证 3D 路径「{matched_seg.get("id")}」（来源：{matched_seg.get("source")}），优先沿路线直达'
+                        f'命中 3D 路径「{matched_seg.get("id")}」（来源：{matched_seg.get("source")}），优先沿路线直达'
                     )
                     wp_res = self.follow_waypoint_segment(matched_seg, time_out=nav_timeout, stop_on_combat=True)
                     if wp_res == 'combat':
@@ -1557,8 +1574,8 @@ class MaterialFarmTask(WWOneTimeTask, BaseCombatTask):
                     consecutive_lost = 0
                     self.info_set('已清剿点位', cleared)
                     self.log_info(f'已完成第 {cleared} 处材料点清剿')
-                    # 自动沉淀本次 F2 实时追踪的成功路径
-                    if auto_learn and not used_cached_route and len(getattr(self, '_nav_trace', [])) >= 2:
+                    # 自动沉淀本次实时追踪或社区骨架升级得到的完整 3D 成功路径
+                    if auto_learn and not used_verified_3d_route and len(getattr(self, '_nav_trace', [])) >= 2:
                         if end_xyz is not None:
                             self._append_nav_trace(end_xyz, mode='foot', action='combat')
                         else:

@@ -58,6 +58,61 @@ def _normalize_waypoint(pt: dict):
     return {'x': x, 'y': y, 'z': z, 'mode': mode, 'action': action}
 
 
+def sanitize_waypoint_z_outliers(waypoints: list, max_jump: float = 90.0) -> list:
+    """修复偶发单帧左下角 OCR 丢负号（如 -1149 误读为 1149）与丢位导致的 Z 轴离群跳变（如 306 误读为 3）。"""
+    if not waypoints or len(waypoints) < 2:
+        return list(waypoints or [])
+    cleaned = [dict(w) for w in waypoints]
+    n = len(cleaned)
+
+    # 1. 修复单帧 OCR 丢负号（x / y / z 均适用）：若取反后与相邻点极近，而原值距离极大则自动恢复负号
+    for axis in ('x', 'y', 'z'):
+        vals = [w[axis] for w in cleaned]
+        # 用多数点的中位数作为符号参考，防止端点丢负号误伤
+        nonzero = [v for v in vals if v != 0]
+        if not nonzero:
+            continue
+        sorted_nz = sorted(nonzero)
+        med = sorted_nz[len(sorted_nz) // 2]
+        for i in range(n):
+            v = cleaned[i][axis]
+            if v == 0:
+                continue
+            ref = cleaned[i - 1][axis] if i > 0 and cleaned[i - 1][axis] != 0 else (
+                cleaned[i + 1][axis] if i + 1 < n and cleaned[i + 1][axis] != 0 else med
+            )
+            if abs(v - ref) >= 400.0 and abs((-v) - ref) <= 180.0:
+                cleaned[i][axis] = -v
+
+    # 2. 修复单帧 Z 轴丢位跳变（例如 306 误读为 3）
+    for i in range(n):
+        z_cur = cleaned[i]['z']
+        if z_cur == 0:
+            continue
+        neighbors = []
+        if i > 0 and cleaned[i - 1]['z'] != 0:
+            neighbors.append(cleaned[i - 1]['z'])
+        if i + 1 < n and cleaned[i + 1]['z'] != 0:
+            neighbors.append(cleaned[i + 1]['z'])
+        if not neighbors:
+            continue
+        if len(neighbors) == 2:
+            if abs(neighbors[0] - neighbors[1]) <= 40.0 and min(abs(z_cur - neighbors[0]), abs(z_cur - neighbors[1])) > max_jump:
+                cleaned[i]['z'] = int(round((neighbors[0] + neighbors[1]) / 2.0))
+        elif i == 0 and n >= 3:
+            z1, z2 = cleaned[1]['z'], cleaned[2]['z']
+            if z1 != 0 and z2 != 0 and abs(z1 - z2) <= 40.0 and abs(z_cur - z1) > max_jump:
+                cleaned[0]['z'] = z1
+        elif i == n - 1 and n >= 3:
+            z1, z2 = cleaned[n - 2]['z'], cleaned[n - 3]['z']
+            if z1 != 0 and z2 != 0 and abs(z1 - z2) <= 40.0 and abs(z_cur - z1) > max_jump:
+                cleaned[n - 1]['z'] = z1
+    return cleaned
+
+
+sanitize_waypoint_outliers = sanitize_waypoint_z_outliers
+
+
 def simplify_waypoints(
     raw_points,
     min_xy_step: float = 12.0,
@@ -70,6 +125,7 @@ def simplify_waypoints(
         n = _normalize_waypoint(pt)
         if n is not None:
             normalized.append(n)
+    normalized = sanitize_waypoint_z_outliers(normalized)
     if len(normalized) <= 2:
         return normalized
 
@@ -359,14 +415,14 @@ class RouteStore:
         return True
 
     def find_matching_segment(self, route_name: str, cur_xyz, monster: str = '', max_start_dist: float = 26.0):
-        """在指定路线文件中查找起点接近 cur_xyz 的可回放路段。"""
+        """在指定路线文件中查找起点接近 cur_xyz 的可回放路段（优先实测 3D 路段，其次社区坐标骨架）。"""
         if cur_xyz is None or not route_name:
             return None
         route = self.load_route(route_name)
         if not route or not route.get('segments'):
             return None
         best = None
-        best_dist = max_start_dist + 1.0
+        best_key = (99, max_start_dist + 1.0)
         for seg in route['segments']:
             if monster and seg.get('monster') and seg.get('monster') != monster:
                 continue
@@ -374,10 +430,14 @@ class RouteStore:
             if not sxyz or len(sxyz) < 3:
                 continue
             dxy = horizontal_distance(cur_xyz, sxyz)
-            dz = abs(cur_xyz[2] - sxyz[2])
-            if dxy <= max_start_dist and dz <= 14.0 and dxy < best_dist:
-                best = seg
-                best_dist = dxy
+            dz = abs(cur_xyz[2] - sxyz[2]) if sxyz[2] != 0 else 0.0
+            if dxy <= max_start_dist and dz <= 18.0:
+                # 实机录制/自动沉淀的完整 3D 轨迹优先级高于社区 2D 坐标骨架
+                prio = 0 if seg.get('source') in ('recorded', 'auto_learned') else 1
+                key = (prio, dxy)
+                if key < best_key:
+                    best = seg
+                    best_key = key
         return best
 
     def find_auto_learned_segment(self, monster: str, cur_xyz, max_start_dist: float = 24.0):

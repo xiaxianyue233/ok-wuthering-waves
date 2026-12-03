@@ -1,0 +1,519 @@
+{
+  "version": 1,
+  "name": "潮蚀帆核_黑潮骑士",
+  "material": "潮蚀帆核（黎那汐塔黑潮）",
+  "updated_at": "2026-12-03T14:23:48",
+  "segments": [
+    {
+      "id": "comm_001",
+      "source": "community_coords",
+      "monster": "暗夜骑士",
+      "start_xyz": [
+        9297,
+        4967,
+        21
+      ],
+      "end_xyz": [
+        9136,
+        4958,
+        0
+      ],
+      "waypoints": [
+        {
+          "x": 9297,
+          "y": 4967,
+          "z": 21,
+          "mode": "foot",
+          "action": "move"
+        },
+        {
+          "x": 9252,
+          "y": 4938,
+          "z": 0,
+          "mode": "foot",
+          "action": "combat"
+        },
+        {
+          "x": 9186,
+          "y": 5015,
+          "z": 0,
+          "mode": "bike",
+          "action": "combat"
+        },
+        {
+          "x": 9136,
+          "y": 4958,
+          "z": 0,
+          "mode": "bike",
+          "action": "combat"
+        }
+      ]
+    },
+    {
+      "id": "comm_002",
+      "source": "community_coords",
+      "monster": "幻昼骑士",
+      "start_xyz": [
+        8706,
+        5468,
+        95
+      ],
+      "end_xyz": [
+        8843,
+        5379,
+        0
+      ],
+      "waypoints": [
+        {
+          "x": 8706,
+          "y": 5468,
+          "z": 95,
+          "mode": "bike",
+          "action": "move"
+        },
+        {
+          "x": 8644,
+          "y": 5396,
+          "z": 0,
+          "mode": "bike",
+          "action": "combat"
+        },
+        {
+          "x": 8782,
+          "y": 5346,
+          "z": 0,
+          "mode": "bike",
+          "action": "combat"
+        },
+        {
+          "x": 8843,
+          "y": 5379,
+          "z": 0,
+          "mode": "bike",
+          "action": "combat"
+        }
+      ]
+    },
+    {
+      "id": "comm_003",
+      "source": "community_coords",
+      "monster": "幻昼骑士",
+      "start_xyz": [
+        9461,
+        6394,
+        3
+      ],
+      "end_xyz": [
+        9487,
+        6292,
+        0
+      ],
+      "waypoints": [
+        {
+          "x": 9461,
+          "y": 6394,
+          "z": 3,
+          "mode": "foot",
+          "action": "move"
+        },
+        {
+          "x": 9429,
+          "y": 6339,
+          "z": 0,
+          "mode": "foot",
+          "action": "combat"
+        },
+        {
+          "x": 9431,
+          "y": 6267,
+          "z": 0,
+          "mode": "bike",
+          "action": "combat"
+        },
+        {
+          "x": 9487,
+          "y": 6292,
+          "z": 0,
+          "mode": "foot",
+          "action": "combat"
+        }
+      ]
+    },
+    {
+      "id": "comm_004",
+      "source": "community_coords",
+      "monster": "暗夜骑士",
+      "start_xyz": [
+        8593,
+        6476,
+        -23
+      ],
+      "end_xyz": [
+        8508,
+        6320,
+        0
+      ],
+      "waypoints": [
+        {
+          "x": 8593,
+          "y": 6476,
+          "z": -23,
+          "mode": "foot",
+          "action": "move"
+        },
+        {
+          "x": 8557,
+          "y": 6491,
+          "z": 0,
+          "mode": "foot",
+          "action": "combat"
+        },
+        {
+          "x": 8508,
+          "y": 6320,
+          "z": 0,
+          "mode": "bike",
+          "action": "combat"
+        }
+      ]
+    },
+    {
+      "id": "comm_005",
+      "source": "community_coords",
+      "monster": "幻昼骑士",
+      "start_xyz": [
+        9422,
+        6765,
+        16
+      ],
+      "end_xyz": [
+        9393,
+        6888,
+        0
+      ],
+      "waypoints": [
+        {
+          "x": 9422,
+          "y": 6765,
+          "z": 16,
+          "mode": "bike",
+          "action": "move"
+        },
+        {
+          "x": 9376,
+          "y": 6839,
+          "z": 0,
+          "mode": "bike",
+          "action": "combat"
+        },
+        {
+          "x": 9393,
+          "y": 6888,
+          "z": 0,
+          "mode": "foot",
+          "action": "combat"
+        }
+      ]
+    },
+    {
+      "id": "comm_006",
+      "source": "community_coords",
+      "monster": "暗夜骑士",
+      "start_xyz": [
+        10407,
+        9330,
+        32
+      ],
+      "end_xyz": [
+        10422,
+        9298,
+        0
+      ],
+      "waypoints": [
+        {
+          "x": 10407,
+          "y": 9330,
+          "z": 32,
+          "mode": "foot",
+          "action": "move"
+        },
+        {
+          "x": 10426,
+          "y": 9304,
+          "z": 0,
+          "mode": "foot",
+          "action": "combat"
+        },
+        {
+          "x": 10422,
+          "y": 9298,
+          "z": 0,
+          "mode": "foot",
+          "action": "combat"
+        }
+      ]
+    },
+    {
+      "id": "comm_007",
+      "source": "community_coords",
+      "monster": "巡游骑士",
+      "start_xyz": [
+        8464,
+        5438,
+        149
+      ],
+      "end_xyz": [
+        8418,
+        5564,
+        0
+      ],
+      "waypoints": [
+        {
+          "x": 8464,
+          "y": 5438,
+          "z": 149,
+          "mode": "bike",
+          "action": "move"
+        },
+        {
+          "x": 8563,
+          "y": 5508,
+          "z": 0,
+          "mode": "bike",
+          "action": "combat"
+        },
+        {
+          "x": 8418,
+          "y": 5564,
+          "z": 0,
+          "mode": "bike",
+          "action": "combat"
+        }
+      ]
+    },
+    {
+      "id": "comm_008",
+      "source": "community_coords",
+      "monster": "巡游骑士",
+      "start_xyz": [
+        8887,
+        6116,
+        338
+      ],
+      "end_xyz": [
+        8663,
+        6183,
+        0
+      ],
+      "waypoints": [
+        {
+          "x": 8887,
+          "y": 6116,
+          "z": 338,
+          "mode": "bike",
+          "action": "move"
+        },
+        {
+          "x": 8663,
+          "y": 6183,
+          "z": 0,
+          "mode": "bike",
+          "action": "combat"
+        }
+      ]
+    },
+    {
+      "id": "comm_009",
+      "source": "community_coords",
+      "monster": "幻昼骑士",
+      "start_xyz": [
+        8887,
+        6116,
+        338
+      ],
+      "end_xyz": [
+        9145,
+        6281,
+        0
+      ],
+      "waypoints": [
+        {
+          "x": 8887,
+          "y": 6116,
+          "z": 338,
+          "mode": "bike",
+          "action": "move"
+        },
+        {
+          "x": 9145,
+          "y": 6281,
+          "z": 0,
+          "mode": "bike",
+          "action": "combat"
+        }
+      ]
+    },
+    {
+      "id": "comm_010",
+      "source": "community_coords",
+      "monster": "巡游骑士",
+      "start_xyz": [
+        9450,
+        7229,
+        8
+      ],
+      "end_xyz": [
+        9716,
+        7168,
+        0
+      ],
+      "waypoints": [
+        {
+          "x": 9450,
+          "y": 7229,
+          "z": 8,
+          "mode": "bike",
+          "action": "move"
+        },
+        {
+          "x": 9625,
+          "y": 7179,
+          "z": 0,
+          "mode": "bike",
+          "action": "combat"
+        },
+        {
+          "x": 9716,
+          "y": 7168,
+          "z": 0,
+          "mode": "bike",
+          "action": "combat"
+        }
+      ]
+    },
+    {
+      "id": "comm_011",
+      "source": "community_coords",
+      "monster": "暗夜骑士",
+      "start_xyz": [
+        2740,
+        -487,
+        133
+      ],
+      "end_xyz": [
+        2675,
+        -469,
+        0
+      ],
+      "waypoints": [
+        {
+          "x": 2740,
+          "y": -487,
+          "z": 133,
+          "mode": "bike",
+          "action": "move"
+        },
+        {
+          "x": 2675,
+          "y": -469,
+          "z": 0,
+          "mode": "bike",
+          "action": "combat"
+        }
+      ]
+    },
+    {
+      "id": "comm_012",
+      "source": "community_coords",
+      "monster": "暗夜骑士",
+      "start_xyz": [
+        2369,
+        731,
+        22
+      ],
+      "end_xyz": [
+        2359,
+        809,
+        0
+      ],
+      "waypoints": [
+        {
+          "x": 2369,
+          "y": 731,
+          "z": 22,
+          "mode": "bike",
+          "action": "move"
+        },
+        {
+          "x": 2359,
+          "y": 809,
+          "z": 0,
+          "mode": "bike",
+          "action": "combat"
+        }
+      ]
+    },
+    {
+      "id": "comm_013",
+      "source": "community_coords",
+      "monster": "暗夜骑士",
+      "start_xyz": [
+        9048,
+        6616,
+        287
+      ],
+      "end_xyz": [
+        8954,
+        6710,
+        0
+      ],
+      "waypoints": [
+        {
+          "x": 9048,
+          "y": 6616,
+          "z": 287,
+          "mode": "bike",
+          "action": "move"
+        },
+        {
+          "x": 8954,
+          "y": 6710,
+          "z": 0,
+          "mode": "bike",
+          "action": "combat"
+        }
+      ]
+    },
+    {
+      "id": "comm_014",
+      "source": "community_coords",
+      "monster": "巡游骑士",
+      "start_xyz": [
+        8366,
+        4859,
+        225
+      ],
+      "end_xyz": [
+        8337,
+        4849,
+        0
+      ],
+      "waypoints": [
+        {
+          "x": 8366,
+          "y": 4859,
+          "z": 225,
+          "mode": "foot",
+          "action": "move"
+        },
+        {
+          "x": 8337,
+          "y": 4849,
+          "z": 0,
+          "mode": "foot",
+          "action": "combat"
+        }
+      ]
+    }
+  ]
+}
