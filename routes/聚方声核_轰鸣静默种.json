@@ -2,7 +2,7 @@
   "version": 1,
   "name": "聚方声核_轰鸣静默种",
   "material": "聚方声核（轰鸣/静默种）",
-  "updated_at": "2026-12-03T14:23:48",
+  "updated_at": "2026-12-03T16:00:22",
   "segments": [
     {
       "id": "comm_001",
@@ -1096,6 +1096,82 @@
     {
       "id": "comm_021",
       "source": "community_coords",
+      "monster": "衍射棱镜",
+      "start_xyz": [
+        -80,
+        1691,
+        89
+      ],
+      "end_xyz": [
+        -189,
+        1753,
+        0
+      ],
+      "waypoints": [
+        {
+          "x": -80,
+          "y": 1691,
+          "z": 89,
+          "mode": "bike",
+          "action": "move"
+        },
+        {
+          "x": -186,
+          "y": 1744,
+          "z": 0,
+          "mode": "bike",
+          "action": "combat"
+        },
+        {
+          "x": -189,
+          "y": 1753,
+          "z": 0,
+          "mode": "foot",
+          "action": "combat"
+        }
+      ]
+    },
+    {
+      "id": "comm_022",
+      "source": "community_coords",
+      "monster": "衍射棱镜",
+      "start_xyz": [
+        -80,
+        1691,
+        89
+      ],
+      "end_xyz": [
+        88,
+        1561,
+        0
+      ],
+      "waypoints": [
+        {
+          "x": -80,
+          "y": 1691,
+          "z": 89,
+          "mode": "bike",
+          "action": "move"
+        },
+        {
+          "x": 87,
+          "y": 1560,
+          "z": 0,
+          "mode": "bike",
+          "action": "combat"
+        },
+        {
+          "x": 88,
+          "y": 1561,
+          "z": 0,
+          "mode": "foot",
+          "action": "combat"
+        }
+      ]
+    },
+    {
+      "id": "comm_023",
+      "source": "community_coords",
       "monster": "气动棱镜",
       "start_xyz": [
         2740,
@@ -1139,52 +1215,7 @@
       ]
     },
     {
-      "id": "comm_022",
-      "source": "community_coords",
-      "monster": "气动棱镜",
-      "start_xyz": [
-        2385,
-        462,
-        93
-      ],
-      "end_xyz": [
-        2510,
-        364,
-        0
-      ],
-      "waypoints": [
-        {
-          "x": 2385,
-          "y": 462,
-          "z": 93,
-          "mode": "bike",
-          "action": "move"
-        },
-        {
-          "x": 2463,
-          "y": 474,
-          "z": 0,
-          "mode": "bike",
-          "action": "combat"
-        },
-        {
-          "x": 2508,
-          "y": 517,
-          "z": 0,
-          "mode": "foot",
-          "action": "combat"
-        },
-        {
-          "x": 2510,
-          "y": 364,
-          "z": 0,
-          "mode": "bike",
-          "action": "combat"
-        }
-      ]
-    },
-    {
-      "id": "comm_023",
+      "id": "comm_024",
       "source": "community_coords",
       "monster": "热熔棱镜",
       "start_xyz": [
@@ -1229,7 +1260,7 @@
       ]
     },
     {
-      "id": "comm_024",
+      "id": "comm_025",
       "source": "community_coords",
       "monster": "湮灭棱镜",
       "start_xyz": [
@@ -1274,7 +1305,7 @@
       ]
     },
     {
-      "id": "comm_025",
+      "id": "comm_026",
       "source": "community_coords",
       "monster": "衍射棱镜",
       "start_xyz": [
@@ -1319,7 +1350,52 @@
       ]
     },
     {
-      "id": "comm_026",
+      "id": "comm_027",
+      "source": "community_coords",
+      "monster": "热熔棱镜",
+      "start_xyz": [
+        -286,
+        1892,
+        15
+      ],
+      "end_xyz": [
+        -293,
+        1939,
+        0
+      ],
+      "waypoints": [
+        {
+          "x": -286,
+          "y": 1892,
+          "z": 15,
+          "mode": "foot",
+          "action": "move"
+        },
+        {
+          "x": -245,
+          "y": 1884,
+          "z": 0,
+          "mode": "foot",
+          "action": "combat"
+        },
+        {
+          "x": -239,
+          "y": 1879,
+          "z": 0,
+          "mode": "foot",
+          "action": "combat"
+        },
+        {
+          "x": -293,
+          "y": 1939,
+          "z": 0,
+          "mode": "bike",
+          "action": "combat"
+        }
+      ]
+    },
+    {
+      "id": "comm_028",
       "source": "community_coords",
       "monster": "衍射棱镜",
       "start_xyz": [
@@ -1364,7 +1440,7 @@
       ]
     },
     {
-      "id": "comm_027",
+      "id": "comm_029",
       "source": "community_coords",
       "monster": "冷凝棱镜",
       "start_xyz": [
@@ -1409,7 +1485,7 @@
       ]
     },
     {
-      "id": "comm_028",
+      "id": "comm_030",
       "source": "community_coords",
       "monster": "冷凝棱镜",
       "start_xyz": [
@@ -1447,7 +1523,7 @@
       ]
     },
     {
-      "id": "comm_029",
+      "id": "comm_031",
       "source": "community_coords",
       "monster": "湮灭棱镜",
       "start_xyz": [
@@ -1478,7 +1554,7 @@
       ]
     },
     {
-      "id": "comm_030",
+      "id": "comm_032",
       "source": "community_coords",
       "monster": "热熔棱镜",
       "start_xyz": [
@@ -1523,7 +1599,7 @@
       ]
     },
     {
-      "id": "comm_031",
+      "id": "comm_033",
       "source": "community_coords",
       "monster": "热熔棱镜",
       "start_xyz": [
@@ -1554,7 +1630,7 @@
       ]
     },
     {
-      "id": "comm_032",
+      "id": "comm_034",
       "source": "community_coords",
       "monster": "冷凝棱镜",
       "start_xyz": [
@@ -1592,52 +1668,7 @@
       ]
     },
     {
-      "id": "comm_033",
-      "source": "community_coords",
-      "monster": "衍射棱镜",
-      "start_xyz": [
-        -215,
-        1860,
-        -177
-      ],
-      "end_xyz": [
-        -189,
-        1753,
-        0
-      ],
-      "waypoints": [
-        {
-          "x": -215,
-          "y": 1860,
-          "z": -177,
-          "mode": "foot",
-          "action": "move"
-        },
-        {
-          "x": -239,
-          "y": 1879,
-          "z": 0,
-          "mode": "foot",
-          "action": "combat"
-        },
-        {
-          "x": -245,
-          "y": 1884,
-          "z": 0,
-          "mode": "foot",
-          "action": "combat"
-        },
-        {
-          "x": -189,
-          "y": 1753,
-          "z": 0,
-          "mode": "bike",
-          "action": "combat"
-        }
-      ]
-    },
-    {
-      "id": "comm_034",
+      "id": "comm_035",
       "source": "community_coords",
       "monster": "巡哨机傀",
       "start_xyz": [
@@ -1675,7 +1706,7 @@
       ]
     },
     {
-      "id": "comm_035",
+      "id": "comm_036",
       "source": "community_coords",
       "monster": "衍射棱镜",
       "start_xyz": [
@@ -1706,7 +1737,7 @@
       ]
     },
     {
-      "id": "comm_036",
+      "id": "comm_037",
       "source": "community_coords",
       "monster": "冷凝棱镜",
       "start_xyz": [
@@ -1751,76 +1782,7 @@
       ]
     },
     {
-      "id": "comm_037",
-      "source": "community_coords",
-      "monster": "衍射棱镜",
-      "start_xyz": [
-        -80,
-        1691,
-        89
-      ],
-      "end_xyz": [
-        -186,
-        1744,
-        0
-      ],
-      "waypoints": [
-        {
-          "x": -80,
-          "y": 1691,
-          "z": 89,
-          "mode": "bike",
-          "action": "move"
-        },
-        {
-          "x": -186,
-          "y": 1744,
-          "z": 0,
-          "mode": "bike",
-          "action": "combat"
-        }
-      ]
-    },
-    {
       "id": "comm_038",
-      "source": "community_coords",
-      "monster": "衍射棱镜",
-      "start_xyz": [
-        -80,
-        1691,
-        89
-      ],
-      "end_xyz": [
-        88,
-        1561,
-        0
-      ],
-      "waypoints": [
-        {
-          "x": -80,
-          "y": 1691,
-          "z": 89,
-          "mode": "bike",
-          "action": "move"
-        },
-        {
-          "x": 87,
-          "y": 1560,
-          "z": 0,
-          "mode": "bike",
-          "action": "combat"
-        },
-        {
-          "x": 88,
-          "y": 1561,
-          "z": 0,
-          "mode": "foot",
-          "action": "combat"
-        }
-      ]
-    },
-    {
-      "id": "comm_039",
       "source": "community_coords",
       "monster": "巡哨机傀",
       "start_xyz": [
@@ -1865,7 +1827,7 @@
       ]
     },
     {
-      "id": "comm_040",
+      "id": "comm_039",
       "source": "community_coords",
       "monster": "冷凝棱镜",
       "start_xyz": [
@@ -1903,7 +1865,7 @@
       ]
     },
     {
-      "id": "comm_041",
+      "id": "comm_040",
       "source": "community_coords",
       "monster": "湮灭棱镜",
       "start_xyz": [
@@ -1941,7 +1903,7 @@
       ]
     },
     {
-      "id": "comm_042",
+      "id": "comm_041",
       "source": "community_coords",
       "monster": "湮灭棱镜",
       "start_xyz": [
@@ -1979,7 +1941,7 @@
       ]
     },
     {
-      "id": "comm_043",
+      "id": "comm_042",
       "source": "community_coords",
       "monster": "冷凝棱镜",
       "start_xyz": [
@@ -2017,7 +1979,7 @@
       ]
     },
     {
-      "id": "comm_044",
+      "id": "comm_043",
       "source": "community_coords",
       "monster": "湮灭棱镜",
       "start_xyz": [
@@ -2055,7 +2017,7 @@
       ]
     },
     {
-      "id": "comm_045",
+      "id": "comm_044",
       "source": "community_coords",
       "monster": "冷凝棱镜",
       "start_xyz": [
@@ -2093,7 +2055,7 @@
       ]
     },
     {
-      "id": "comm_046",
+      "id": "comm_045",
       "source": "community_coords",
       "monster": "冷凝棱镜",
       "start_xyz": [
@@ -2131,7 +2093,7 @@
       ]
     },
     {
-      "id": "comm_047",
+      "id": "comm_046",
       "source": "community_coords",
       "monster": "冷凝棱镜",
       "start_xyz": [
@@ -2162,7 +2124,7 @@
       ]
     },
     {
-      "id": "comm_048",
+      "id": "comm_047",
       "source": "community_coords",
       "monster": "巡哨机傀",
       "start_xyz": [
@@ -2193,7 +2155,7 @@
       ]
     },
     {
-      "id": "comm_049",
+      "id": "comm_048",
       "source": "community_coords",
       "monster": "气动棱镜",
       "start_xyz": [
@@ -2224,7 +2186,7 @@
       ]
     },
     {
-      "id": "comm_050",
+      "id": "comm_049",
       "source": "community_coords",
       "monster": "气动棱镜",
       "start_xyz": [
@@ -2255,7 +2217,7 @@
       ]
     },
     {
-      "id": "comm_051",
+      "id": "comm_050",
       "source": "community_coords",
       "monster": "热熔棱镜",
       "start_xyz": [
@@ -2293,7 +2255,7 @@
       ]
     },
     {
-      "id": "comm_052",
+      "id": "comm_051",
       "source": "community_coords",
       "monster": "衍射棱镜",
       "start_xyz": [
@@ -2331,7 +2293,7 @@
       ]
     },
     {
-      "id": "comm_053",
+      "id": "comm_052",
       "source": "community_coords",
       "monster": "冷凝棱镜",
       "start_xyz": [
@@ -2369,7 +2331,7 @@
       ]
     },
     {
-      "id": "comm_054",
+      "id": "comm_053",
       "source": "community_coords",
       "monster": "巡哨机傀",
       "start_xyz": [
@@ -2407,7 +2369,7 @@
       ]
     },
     {
-      "id": "comm_055",
+      "id": "comm_054",
       "source": "community_coords",
       "monster": "衍射棱镜",
       "start_xyz": [
@@ -2445,7 +2407,7 @@
       ]
     },
     {
-      "id": "comm_056",
+      "id": "comm_055",
       "source": "community_coords",
       "monster": "巡哨机傀",
       "start_xyz": [
@@ -2483,7 +2445,7 @@
       ]
     },
     {
-      "id": "comm_057",
+      "id": "comm_056",
       "source": "community_coords",
       "monster": "冷凝棱镜",
       "start_xyz": [
@@ -2521,7 +2483,7 @@
       ]
     },
     {
-      "id": "comm_058",
+      "id": "comm_057",
       "source": "community_coords",
       "monster": "巡哨机傀",
       "start_xyz": [
@@ -2552,7 +2514,7 @@
       ]
     },
     {
-      "id": "comm_059",
+      "id": "comm_058",
       "source": "community_coords",
       "monster": "巡哨机傀",
       "start_xyz": [
@@ -2583,7 +2545,7 @@
       ]
     },
     {
-      "id": "comm_060",
+      "id": "comm_059",
       "source": "community_coords",
       "monster": "巡哨机傀",
       "start_xyz": [
@@ -2614,7 +2576,7 @@
       ]
     },
     {
-      "id": "comm_061",
+      "id": "comm_060",
       "source": "community_coords",
       "monster": "巡哨机傀",
       "start_xyz": [
@@ -2645,7 +2607,7 @@
       ]
     },
     {
-      "id": "comm_062",
+      "id": "comm_061",
       "source": "community_coords",
       "monster": "气动棱镜",
       "start_xyz": [
@@ -2676,38 +2638,7 @@
       ]
     },
     {
-      "id": "comm_063",
-      "source": "community_coords",
-      "monster": "湮灭棱镜",
-      "start_xyz": [
-        -286,
-        1892,
-        15
-      ],
-      "end_xyz": [
-        -293,
-        1939,
-        0
-      ],
-      "waypoints": [
-        {
-          "x": -286,
-          "y": 1892,
-          "z": 15,
-          "mode": "foot",
-          "action": "move"
-        },
-        {
-          "x": -293,
-          "y": 1939,
-          "z": 0,
-          "mode": "foot",
-          "action": "combat"
-        }
-      ]
-    },
-    {
-      "id": "comm_064",
+      "id": "comm_062",
       "source": "community_coords",
       "monster": "气动棱镜",
       "start_xyz": [
@@ -2738,7 +2669,7 @@
       ]
     },
     {
-      "id": "comm_065",
+      "id": "comm_063",
       "source": "community_coords",
       "monster": "气动棱镜",
       "start_xyz": [
@@ -2769,7 +2700,7 @@
       ]
     },
     {
-      "id": "comm_066",
+      "id": "comm_064",
       "source": "community_coords",
       "monster": "热熔棱镜",
       "start_xyz": [
@@ -2800,7 +2731,7 @@
       ]
     },
     {
-      "id": "comm_067",
+      "id": "comm_065",
       "source": "community_coords",
       "monster": "热熔棱镜",
       "start_xyz": [
@@ -2831,7 +2762,7 @@
       ]
     },
     {
-      "id": "comm_068",
+      "id": "comm_066",
       "source": "community_coords",
       "monster": "热熔棱镜",
       "start_xyz": [
@@ -2862,7 +2793,7 @@
       ]
     },
     {
-      "id": "comm_069",
+      "id": "comm_067",
       "source": "community_coords",
       "monster": "热熔棱镜",
       "start_xyz": [
@@ -2893,7 +2824,7 @@
       ]
     },
     {
-      "id": "comm_070",
+      "id": "comm_068",
       "source": "community_coords",
       "monster": "热熔棱镜",
       "start_xyz": [
@@ -2924,7 +2855,7 @@
       ]
     },
     {
-      "id": "comm_071",
+      "id": "comm_069",
       "source": "community_coords",
       "monster": "衍射棱镜",
       "start_xyz": [
@@ -2955,7 +2886,7 @@
       ]
     },
     {
-      "id": "comm_072",
+      "id": "comm_070",
       "source": "community_coords",
       "monster": "冷凝棱镜",
       "start_xyz": [
@@ -2986,7 +2917,7 @@
       ]
     },
     {
-      "id": "comm_073",
+      "id": "comm_071",
       "source": "community_coords",
       "monster": "冷凝棱镜",
       "start_xyz": [
@@ -3017,7 +2948,7 @@
       ]
     },
     {
-      "id": "comm_074",
+      "id": "comm_072",
       "source": "community_coords",
       "monster": "冷凝棱镜",
       "start_xyz": [
@@ -3048,7 +2979,7 @@
       ]
     },
     {
-      "id": "comm_075",
+      "id": "comm_073",
       "source": "community_coords",
       "monster": "冷凝棱镜",
       "start_xyz": [
@@ -3079,7 +3010,7 @@
       ]
     },
     {
-      "id": "comm_076",
+      "id": "comm_074",
       "source": "community_coords",
       "monster": "冷凝棱镜",
       "start_xyz": [
@@ -3110,7 +3041,7 @@
       ]
     },
     {
-      "id": "comm_077",
+      "id": "comm_075",
       "source": "community_coords",
       "monster": "巡哨机傀",
       "start_xyz": [
@@ -3141,7 +3072,7 @@
       ]
     },
     {
-      "id": "comm_078",
+      "id": "comm_076",
       "source": "community_coords",
       "monster": "巡哨机傀",
       "start_xyz": [
@@ -3172,7 +3103,7 @@
       ]
     },
     {
-      "id": "comm_079",
+      "id": "comm_077",
       "source": "community_coords",
       "monster": "巡哨机傀",
       "start_xyz": [
@@ -3203,7 +3134,7 @@
       ]
     },
     {
-      "id": "comm_080",
+      "id": "comm_078",
       "source": "community_coords",
       "monster": "巡哨机傀",
       "start_xyz": [
@@ -3234,7 +3165,7 @@
       ]
     },
     {
-      "id": "comm_081",
+      "id": "comm_079",
       "source": "community_coords",
       "monster": "巡哨机傀",
       "start_xyz": [

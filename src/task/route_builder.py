@@ -52,11 +52,17 @@ def dedupe_monster_packs(points: list, pack_radius: float = 16.0) -> list:
             clusters.append({
                 'monster': pt['monster'],
                 'stateId': pt.get('stateId'),
+                'levelId': pt.get('levelId'),
                 'x': pt['x'],
                 'y': pt['y'],
                 'pts': [pt],
             })
     return clusters
+
+
+def is_underground_level(level_id) -> bool:
+    """判断官方导航点是否属于地下/室内分层（levelId 非空且非 '0'）。"""
+    return level_id not in (None, '', '0', 0)
 
 
 def plan_beacon_chains(
@@ -66,32 +72,46 @@ def plan_beacon_chains(
     max_hop_dist: float = 200.0,
     bike_leg_threshold: float = 65.0,
 ) -> list:
-    """将怪物群分配给最近 3D 信标，并按最近邻 TSP 生成信标 -> 多点连刷路段。"""
+    """将怪物群分配给同层最近 3D 信标（默认排除地下层 levelId 信标），并按最近邻 TSP 生成连刷路段。"""
     if not packs or not beacons:
         return []
 
-    # 优先绑定标准传送信标（小型信标/中枢信标，且有真实 Z），仅在附近无标准信标时回退其他快速旅行点
-    primary_beacons = [
-        b for b in beacons
-        if (
-            b.get('pointType') in ('small-beacon', 'nexus', 'resonance-beacon', 'resonance-nexus')
+    def _is_standard_beacon(b):
+        return (
+            b.get('pointType') in ('small-beacon', 'nexus', 'central-beacon', 'resonance-beacon', 'resonance-nexus')
             or '信标' in str(b.get('name') or '')
             or '中枢' in str(b.get('name') or '')
         )
-    ]
+
+    # 优先同层标准地表信标（排除地下/洞穴 levelId=-1/xx 错层锚点，避免地表怪被误绑进封闭溶洞）
+    surface_beacons = [b for b in beacons if not is_underground_level(b.get('levelId'))]
+    primary_surface = [b for b in surface_beacons if _is_standard_beacon(b)]
 
     by_beacon = {}
     for pk in packs:
-        same_primary = [b for b in primary_beacons if b.get('stateId') == pk.get('stateId')]
-        same_state = [b for b in beacons if b.get('stateId') == pk.get('stateId')]
-        pool = same_primary or primary_beacons or same_state or beacons
+        pk_lvl = pk.get('levelId')
+        pk_ug = is_underground_level(pk_lvl)
+        if pk_ug:
+            # 怪物本身明确标注在地下层时，优先匹配同一 levelId 的地下信标
+            same_lvl = [b for b in beacons if b.get('levelId') == pk_lvl]
+            pool = [b for b in same_lvl if _is_standard_beacon(b)] or same_lvl
+        else:
+            same_primary = [b for b in primary_surface if b.get('stateId') == pk.get('stateId')]
+            same_surface = [b for b in surface_beacons if b.get('stateId') == pk.get('stateId')]
+            pool = same_primary or same_surface or primary_surface or surface_beacons
+
+        if not pool:
+            continue
         best_b = min(pool, key=lambda b: horizontal_distance((b['x'], b['y']), (pk['x'], pk['y'])))
         d = horizontal_distance((best_b['x'], best_b['y']), (pk['x'], pk['y']))
-        if d > max_beacon_dist and same_state:
-            alt_b = min(same_state, key=lambda b: horizontal_distance((b['x'], b['y']), (pk['x'], pk['y'])))
-            alt_d = horizontal_distance((alt_b['x'], alt_b['y']), (pk['x'], pk['y']))
-            if alt_d < d:
-                best_b, d = alt_b, alt_d
+        # 若同区标准地表信标过远，允许回退到同区其他地表快速旅行点（但绝不回退到地下层信标！）
+        if not pk_ug and d > max_beacon_dist:
+            same_surface_all = [b for b in surface_beacons if b.get('stateId') == pk.get('stateId')]
+            if same_surface_all:
+                alt_b = min(same_surface_all, key=lambda b: horizontal_distance((b['x'], b['y']), (pk['x'], pk['y'])))
+                alt_d = horizontal_distance((alt_b['x'], alt_b['y']), (pk['x'], pk['y']))
+                if alt_d < d:
+                    best_b, d = alt_b, alt_d
         if d > max_beacon_dist:
             continue
         key = (best_b['x'], best_b['y'], best_b['z'], best_b.get('name', ''))
@@ -199,6 +219,7 @@ def build_combined_route(
         raw_pts.append({
             'monster': tname,
             'stateId': item.get('stateId'),
+            'levelId': item.get('levelId'),
             'x': int(round(float(coord['rawX']) / 100.0)),
             'y': int(round(float(coord['rawY']) / 100.0)),
         })

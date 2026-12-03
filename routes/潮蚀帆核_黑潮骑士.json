@@ -2,7 +2,7 @@
   "version": 1,
   "name": "潮蚀帆核_黑潮骑士",
   "material": "潮蚀帆核（黎那汐塔黑潮）",
-  "updated_at": "2026-12-03T14:23:48",
+  "updated_at": "2026-12-03T16:00:22",
   "segments": [
     {
       "id": "comm_001",
@@ -427,37 +427,6 @@
       "source": "community_coords",
       "monster": "暗夜骑士",
       "start_xyz": [
-        2369,
-        731,
-        22
-      ],
-      "end_xyz": [
-        2359,
-        809,
-        0
-      ],
-      "waypoints": [
-        {
-          "x": 2369,
-          "y": 731,
-          "z": 22,
-          "mode": "bike",
-          "action": "move"
-        },
-        {
-          "x": 2359,
-          "y": 809,
-          "z": 0,
-          "mode": "bike",
-          "action": "combat"
-        }
-      ]
-    },
-    {
-      "id": "comm_013",
-      "source": "community_coords",
-      "monster": "暗夜骑士",
-      "start_xyz": [
         9048,
         6616,
         287
@@ -485,7 +454,7 @@
       ]
     },
     {
-      "id": "comm_014",
+      "id": "comm_013",
       "source": "community_coords",
       "monster": "巡游骑士",
       "start_xyz": [

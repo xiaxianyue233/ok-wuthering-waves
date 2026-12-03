@@ -2,7 +2,7 @@
   "version": 1,
   "name": "呓语声核_乐师",
   "material": "呓语声核（呓语种）",
-  "updated_at": "2026-12-03T14:23:48",
+  "updated_at": "2026-12-03T16:00:22",
   "segments": [
     {
       "id": "comm_001",
@@ -586,9 +586,9 @@
       "source": "community_coords",
       "monster": "振铎乐师",
       "start_xyz": [
-        2639,
-        2958,
-        36
+        2687,
+        3060,
+        -94
       ],
       "end_xyz": [
         2586,
@@ -597,17 +597,17 @@
       ],
       "waypoints": [
         {
-          "x": 2639,
-          "y": 2958,
-          "z": 36,
-          "mode": "foot",
+          "x": 2687,
+          "y": 3060,
+          "z": -94,
+          "mode": "bike",
           "action": "move"
         },
         {
           "x": 2586,
           "y": 2984,
           "z": 0,
-          "mode": "foot",
+          "mode": "bike",
           "action": "combat"
         }
       ]
@@ -710,9 +710,9 @@
       "source": "community_coords",
       "monster": "奏谕乐师",
       "start_xyz": [
-        2687,
-        3060,
-        -94
+        2662,
+        3110,
+        13
       ],
       "end_xyz": [
         2644,
@@ -721,9 +721,9 @@
       ],
       "waypoints": [
         {
-          "x": 2687,
-          "y": 3060,
-          "z": -94,
+          "x": 2662,
+          "y": 3110,
+          "z": 13,
           "mode": "foot",
           "action": "move"
         },
@@ -772,9 +772,9 @@
       "source": "community_coords",
       "monster": "振铎乐师",
       "start_xyz": [
-        -38,
-        1062,
-        26
+        -42,
+        1130,
+        16
       ],
       "end_xyz": [
         62,
@@ -783,9 +783,9 @@
       ],
       "waypoints": [
         {
-          "x": -38,
-          "y": 1062,
-          "z": 26,
+          "x": -42,
+          "y": 1130,
+          "z": 16,
           "mode": "bike",
           "action": "move"
         },

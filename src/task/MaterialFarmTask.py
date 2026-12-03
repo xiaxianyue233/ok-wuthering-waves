@@ -124,6 +124,19 @@ def xyz_delta(p1, p2):
     return math.hypot(dx, dy), float(dz)
 
 
+def safe_xyz_delta(p1, p2, max_dxy: float = 160.0, max_dz: float = 60.0):
+    """带单帧 OCR 离群噪点过滤的坐标差（过滤如 257->2 丢位或 -1178->1149 丢负号导致的虚假跳变）。"""
+    dxy, dz = xyz_delta(p1, p2)
+    if dxy is None or dz is None:
+        return None, None
+    if dxy > max_dxy or abs(dz) > max_dz:
+        logger.debug(
+            f'MaterialFarmTask: 忽略疑似单帧 OCR 离群跳变 p1={p1} -> p2={p2} (dxy={dxy:.1f}, dz={dz:.1f})'
+        )
+        return None, None
+    return dxy, dz
+
+
 def is_motorbike_hud_text(text: str) -> bool:
     """根据右下角键位提示 OCR 判断当前是否处于科考摩托骑行态。"""
     return bool(text and MOTORBIKE_HUD_RE.search(str(text)))
@@ -872,11 +885,12 @@ class MaterialFarmTask(WWOneTimeTask, BaseCombatTask):
                     self.sleep(steer_dur)
                     self.send_key_up(steer_key)
 
-                # 高频读取 XYZ：捕捉冲出冰崖/深谷的下坠窗口，启动摩托滑翔；记录累计跌落深度与轨迹
+                # 高频读取 XYZ：捕捉冲出冰崖/深谷的下坠窗口，启动摩托滑翔；记录累计跌落深度与轨迹（过滤 OCR 单帧跳变）
                 if now - last_xyz_time >= 0.65:
                     cur_xyz = self.read_world_xyz()
-                    _, dz_short = xyz_delta(last_xyz, cur_xyz)
-                    last_xyz = cur_xyz
+                    _, dz_short = safe_xyz_delta(last_xyz, cur_xyz)
+                    if cur_xyz is not None and (last_xyz is None or dz_short is not None):
+                        last_xyz = cur_xyz
                     last_xyz_time = now
                     if dz_short is not None and dz_short <= -3.5:
                         cumulative_drop += dz_short
@@ -891,17 +905,18 @@ class MaterialFarmTask(WWOneTimeTask, BaseCombatTask):
                         self.send_key_up('lcontrol')
                         self.sleep(glide_tail)
                         self.send_key_up('space')
-                    else:
+                    elif dz_short is not None:
                         self._append_nav_trace(cur_xyz, mode='bike', action='move')
-                        if dz_short is not None and dz_short > 1.0:
+                        if dz_short > 1.0:
                             cumulative_drop = max(0.0, cumulative_drop + dz_short)
 
                 # 每 2.2s 检查真实水平位移，且只有相对锚点净位移 >= 18 才清零受阻计数（防止原地海豚跳清零计数）
                 if now - last_stuck_check >= 2.2:
                     cur_xyz = self.read_world_xyz()
-                    dxy, dz = xyz_delta(last_stuck_xyz, cur_xyz)
-                    anchor_dxy, _ = xyz_delta(anchor_xyz, cur_xyz)
-                    last_stuck_xyz = cur_xyz
+                    dxy, dz = safe_xyz_delta(last_stuck_xyz, cur_xyz)
+                    anchor_dxy, _ = safe_xyz_delta(anchor_xyz, cur_xyz, max_dxy=400.0, max_dz=120.0)
+                    if cur_xyz is not None and (last_stuck_xyz is None or dxy is not None):
+                        last_stuck_xyz = cur_xyz
                     last_stuck_check = now
                     if anchor_dxy is not None and anchor_dxy >= 18.0:
                         anchor_xyz = cur_xyz
@@ -1025,23 +1040,24 @@ class MaterialFarmTask(WWOneTimeTask, BaseCombatTask):
                 my_angle = self.get_my_angle()
                 turn_angle = self.get_angle_between(my_angle, direction_angle)
 
-                # 垂直分层不匹配看门狗：水平几乎重叠（dist<0.28）却持续处于上/下不同高度层超 12s，提前止损
+                # 垂直分层不匹配看门狗：水平几乎重叠（dist<0.28）却持续处于上/下不同高度层超 10s，判定错层不可达
                 if dist_ratio < 0.28 and z_rel in ('above', 'below'):
                     if layer_mismatch_since is None:
                         layer_mismatch_since = now
-                    elif now - layer_mismatch_since >= 12.0:
+                    elif now - layer_mismatch_since >= 10.0:
                         self.log_info(
-                            f'水平已抵达但目标持续位于不同高度层（{Z_LABEL_MAP.get(z_rel)}），提前止损切换点位'
+                            f'水平已抵达但目标持续位于不同高度层（{Z_LABEL_MAP.get(z_rel)}），判定错层不可达并提前止损'
                         )
-                        return 'timeout'
+                        return 'layer_blocked'
                 else:
                     layer_mismatch_since = None
 
-                # 全图滑翔防摔/跨崖辅助：利用实时 Z 坐标检测高落差自由落体，并记录轨迹与累计跌落
+                # 全图滑翔防摔/跨崖辅助：利用实时 Z 坐标检测高落差自由落体（过滤单帧 OCR 丢位噪点）
                 if now - last_glide_check >= 0.7:
                     cur_xyz_g = self.read_world_xyz()
-                    _, dz_g = xyz_delta(last_glide_xyz, cur_xyz_g)
-                    last_glide_xyz = cur_xyz_g
+                    _, dz_g = safe_xyz_delta(last_glide_xyz, cur_xyz_g)
+                    if cur_xyz_g is not None and (last_glide_xyz is None or dz_g is not None):
+                        last_glide_xyz = cur_xyz_g
                     last_glide_check = now
                     if dz_g is not None and dz_g <= -3.5:
                         cumulative_drop += dz_g
@@ -1051,9 +1067,9 @@ class MaterialFarmTask(WWOneTimeTask, BaseCombatTask):
                             self.send_key('space', down_time=0.06, after_sleep=0.08)
                             gliding = True
                             glide_started_at = now
-                    else:
+                    elif dz_g is not None:
                         self._append_nav_trace(cur_xyz_g, mode='foot', action='move')
-                        if dz_g is not None and dz_g > 1.0:
+                        if dz_g > 1.0:
                             cumulative_drop = max(0.0, cumulative_drop + dz_g)
                         if gliding:
                             if dist_ratio < 0.25 and z_rel != 'above':
@@ -1062,7 +1078,7 @@ class MaterialFarmTask(WWOneTimeTask, BaseCombatTask):
                                 gliding = False
                                 if self.in_combat(target=True):
                                     return 'combat'
-                            elif (dz_g is not None and abs(dz_g) <= 0.5) or (now - glide_started_at >= 4.5):
+                            elif abs(dz_g) <= 0.5 or (now - glide_started_at >= 4.5):
                                 gliding = False
 
                     if started_non_above and cumulative_drop <= -16.0 and z_rel == 'above':
@@ -1074,8 +1090,9 @@ class MaterialFarmTask(WWOneTimeTask, BaseCombatTask):
                 # 卡地形检测：优先使用左下角真实 XYZ 水平位移（抗雪原纯白纹理误判），无 XYZ 时回退小地图灰度差
                 if now - last_pos_check >= 2.4:
                     cur_xyz = self.read_world_xyz()
-                    dxy, dz = xyz_delta(last_xyz, cur_xyz)
-                    last_xyz = cur_xyz
+                    dxy, dz = safe_xyz_delta(last_xyz, cur_xyz)
+                    if cur_xyz is not None and (last_xyz is None or dxy is not None):
+                        last_xyz = cur_xyz
                     if dxy is not None:
                         # 正在向上跑墙/攀爬（ΔZ >= 2.0）属于有效位移，切勿因 on_the_wall 打断摔落
                         actively_climbing = dz is not None and dz >= 2.0
@@ -1102,6 +1119,12 @@ class MaterialFarmTask(WWOneTimeTask, BaseCombatTask):
                         if on_wall:
                             self.log_info('检测到挂在屋檐/内倾崖壁无法上攀，按 X 松手脱墙后再绕障')
                             self.send_key('x', down_time=0.08, after_sleep=0.45)
+                        # 地下洞穴/错层快速止损：较近距离内目标处于上/下不同高度层且连续 2 次受阻无攀爬进展，直接判定错层不可达
+                        if z_rel in ('above', 'below') and dist_ratio < 0.55 and stuck_count >= 2:
+                            self.log_info(
+                                f'检测到疑似地下/地表错层阻挡（目标位于{Z_LABEL_MAP.get(z_rel)}，dist={dist_ratio:.2f}，受阻 #{stuck_count}），快速止损跳过'
+                            )
+                            return 'layer_blocked'
                         # 若步行遇到深谷/冰裂/大坡等不可步行地形且目标不在上方▲，尝试召唤科考摩托跨越
                         if (
                             use_vehicle
@@ -1446,6 +1469,7 @@ class MaterialFarmTask(WWOneTimeTask, BaseCombatTask):
         monster_idx = 0
         consecutive_timeouts = 0
         consecutive_lost = 0
+        force_detect = False
         cleared = 0
         attempts = 0
         cur_monster = monsters[0] if monsters else ''
@@ -1483,7 +1507,7 @@ class MaterialFarmTask(WWOneTimeTask, BaseCombatTask):
 
                 marker = self.find_minimap_tracked_marker_with_z()
                 need_detect = True
-                if marker is not None:
+                if marker is not None and not force_detect:
                     _, dist_ratio, conf, z_rel = marker
                     # 首轮若勾选优先跑当前已追踪目标则直接出发；后续轮次若下一波就在小地图圆内（<0.78r）也直接奔跑省去传信标
                     if (attempts == 1 and use_current_first) or (attempts > 1 and dist_ratio < 0.78):
@@ -1494,7 +1518,7 @@ class MaterialFarmTask(WWOneTimeTask, BaseCombatTask):
 
                 if need_detect:
                     if monster_idx >= len(monsters):
-                        if attempts == 1 and marker is not None and use_current_first:
+                        if attempts == 1 and marker is not None and use_current_first and not force_detect:
                             need_detect = False
                         else:
                             if monsters and len(exhausted_monsters) == len(monsters) and not skipped_monsters:
@@ -1516,22 +1540,25 @@ class MaterialFarmTask(WWOneTimeTask, BaseCombatTask):
                             status = self.detect_and_teleport_monster(cur_monster, force_teleport=True)
                         else:
                             status = self.detect_and_teleport_monster(cur_monster)
+                        force_detect = False
                         if status == 'exhausted':
                             if cur_monster not in exhausted_monsters:
                                 exhausted_monsters.append(cur_monster)
                             monster_idx += 1
                             consecutive_timeouts = 0
                             consecutive_lost = 0
+                            force_detect = True
                             continue
 
                 start_xyz = self.read_world_xyz()
-                # 当日不可达点位黑名单快速跳过，避免反复撞同一悬崖/洞穴死角
+                # 当日不可达点位黑名单快速跳过，避免反复撞同一悬崖/洞穴死角；切怪后强制重新 F2 探测
                 if cur_monster and blacklist.is_blocked(cur_monster, start_xyz):
                     consecutive_timeouts += 1
+                    force_detect = True
                     self.log_info(
                         f'点位 ({start_xyz}) 已记入「{cur_monster}」今日黑名单，快速跳过（第 {consecutive_timeouts} 次）'
                     )
-                    if consecutive_timeouts >= 2 and monster_idx < len(monsters):
+                    if monster_idx < len(monsters):
                         skipped_name = monsters[monster_idx]
                         if skipped_name not in skipped_monsters:
                             skipped_monsters.append(skipped_name)
@@ -1596,18 +1623,44 @@ class MaterialFarmTask(WWOneTimeTask, BaseCombatTask):
                             self.log_info(f'目标「{skipped_name}」连续丢失追踪标，自动切换下一怪种')
                             monster_idx += 1
                         consecutive_lost = 0
+                        force_detect = True
                         if monster_idx >= len(monsters):
                             self.log_info(
                                 f'目标材料「{material_name}」全部候选怪种已处理完毕，停止刷取（共清理 {cleared} 处）',
                                 notify=True,
                             )
                             break
+                elif nav_result == 'layer_blocked':
+                    # 明确判定地下/地表错层阻挡（同一怪种重探只会再次传回同一错层锚点）：立即拉黑并强制切下一怪种
+                    consecutive_lost = 0
+                    force_detect = True
+                    if cur_monster and start_xyz is not None:
+                        blacklist.add(cur_monster, start_xyz, reason='layer_blocked')
+                        self.info_set('今日黑名单数', blacklist.count())
+                        self.log_info(f'错层不可达：已将起点 {start_xyz} 记入「{cur_monster}」今日黑名单')
+                    if monster_idx < len(monsters):
+                        skipped_name = monsters[monster_idx]
+                        if skipped_name not in skipped_monsters:
+                            skipped_monsters.append(skipped_name)
+                        self.log_info(f'锚点错层不可达，快速跳过「{skipped_name}」并切换下一怪种')
+                        monster_idx += 1
+                    consecutive_timeouts = 0
+                    if monster_idx >= len(monsters):
+                        self.log_info(
+                            f'目标材料「{material_name}」全部候选怪种已处理完毕，停止刷取（共清理 {cleared} 处）',
+                            notify=True,
+                        )
+                        break
                 else:
                     consecutive_timeouts += 1
                     consecutive_lost = 0
+                    # 坠崖复位或连续超时后必须强制重新 F2 探测，绝不复用小地图上旧的不可达追踪标
+                    if nav_result == 'fell_below':
+                        force_detect = True
                     reason = '跌落崖底快速复位' if nav_result == 'fell_below' else '寻路超时'
                     self.log_info(f'{reason}（连续第 {consecutive_timeouts} 次），准备重新定位或切换目标')
                     if consecutive_timeouts >= 2:
+                        force_detect = True
                         if cur_monster and start_xyz is not None:
                             blacklist.add(cur_monster, start_xyz, reason=str(nav_result))
                             self.info_set('今日黑名单数', blacklist.count())
