@@ -290,6 +290,7 @@ config = {
         ["src.task.GloryHillTask", "GloryHillTask"],
         ["src.task.FarmEchoTask", "FarmEchoTask"],
         ["src.task.MaterialFarmTask", "MaterialFarmTask"],
+        ["src.task.RecordMaterialRouteTask", "RecordMaterialRouteTask"],
         ["src.task.NightmareNestTask", "NightmareNestTask"],
         ["src.task.TacetTask", "TacetTask"],
         ["src.task.ForgeryTask", "ForgeryTask"],

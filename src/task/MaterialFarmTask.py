@@ -9,9 +9,22 @@ from ok import Box, Logger, TaskDisabledException
 from src.task.BaseCombatTask import BaseCombatTask, CharDeadException, CharRevivedException
 from src.task.BaseWWTask import calculate_angle_clockwise
 from src.task.WWOneTimeTask import WWOneTimeTask
+from src.task.material_route import (
+    RouteStore,
+    UnreachableBlacklist,
+    horizontal_distance,
+    world_bearing_clockwise,
+)
 from src.task.task_icons import task_icon
 
 logger = Logger.get_logger(__name__)
+
+# 运行模式选项
+MODE_F2_AUTO = '自动追踪（F2）'
+MODE_ROUTE_ONLY = '路线回放'
+MODE_HYBRID = '路线回放 + F2补漏（刷至明日刷新）'
+DEFAULT_ROUTE_NAME = '隧花声核_拉海洛'
+Z_LABEL_MAP = {'above': '上方▲', 'below': '下方▼', 'level': '同层'}
 
 # 自定义怪物选项名
 CUSTOM_MATERIAL_OPTION = '自定义怪物'
@@ -219,6 +232,55 @@ def find_tracked_diamond_on_frame(frame, minimap_box: Box, threshold: float = 0.
     return box, best_dist_ratio, best_score
 
 
+def detect_diamond_elevation_arrow(frame, diamond_box: Box) -> str:
+    """检测小地图目标菱形图标正上方/正下方的白色 Z 轴高度箭头。
+
+    Returns:
+        str: 'above'（上方▲）| 'below'（下方▼）| 'level'（无箭头/同层）
+    """
+    if frame is None or diamond_box is None:
+        return 'level'
+    h_f, w_f = frame.shape[:2]
+    if h_f <= 0 or w_f <= 0:
+        return 'level'
+    scale = h_f / 1440.0
+    cx = int(round(diamond_box.x + diamond_box.width / 2.0))
+    cy = int(round(diamond_box.y + diamond_box.height / 2.0))
+    tw = max(13, int(round(23 * scale))) | 1
+    th = max(9, int(round(13 * scale))) | 1
+    y_off = int(round(34 * scale))
+
+    def _score_patch(y_center: int, point_up: bool) -> float:
+        x1 = max(0, cx - tw // 2)
+        x2 = min(w_f, cx + tw // 2 + 1)
+        y1 = max(0, y_center - th // 2)
+        y2 = min(h_f, y_center + th // 2 + 1)
+        if x2 - x1 < 7 or y2 - y1 < 5:
+            return 0.0
+        patch = frame[y1:y2, x1:x2]
+        ph, pw = patch.shape[:2]
+        hsv = cv2.cvtColor(patch, cv2.COLOR_BGR2HSV)
+        white = (hsv[:, :, 2] >= 185) & (hsv[:, :, 1] <= 55)
+        yy, xx = np.mgrid[:ph, :pw]
+        xc = (pw - 1) / 2.0
+        rel_y = (yy / max(1.0, ph - 1.0)) if point_up else ((ph - 1.0 - yy) / max(1.0, ph - 1.0))
+        in_tri = (np.abs(xx - xc) <= rel_y * (pw * 0.42)) & (yy >= 1) & (yy <= ph - 2)
+        out_tri = ~in_tri
+        if int(in_tri.sum()) < 4 or int(out_tri.sum()) < 4:
+            return 0.0
+        in_ratio = float(white[in_tri].mean())
+        out_ratio = float(white[out_tri].mean())
+        return in_ratio - 0.7 * out_ratio
+
+    up_score = _score_patch(cy - y_off, point_up=True)
+    dn_score = _score_patch(cy + y_off, point_up=False)
+    if up_score >= 0.40 and up_score > dn_score + 0.15:
+        return 'above'
+    if dn_score >= 0.40 and dn_score > up_score + 0.15:
+        return 'below'
+    return 'level'
+
+
 class MaterialFarmTask(WWOneTimeTask, BaseCombatTask):
     owns_switch_healer_config = True
     owns_revive_item_config = True
@@ -227,17 +289,20 @@ class MaterialFarmTask(WWOneTimeTask, BaseCombatTask):
         super().__init__(*args, **kwargs)
         self.name = '🌿 大世界材料自动刷取'
         self.description = (
-            '根据所选目标材料自动匹配大世界掉落怪种，通过 F2 敌迹探寻 + 前往最近信标 + 小地图/XYZ 追踪循环清剿；'
-            '支持拉海洛科考摩托与摩托飞行越障及滑翔防摔，默认不限次数持续刷取直至对应怪种今日清剿完毕。'
+            '根据目标材料自动匹配掉落怪种，支持 F2 敌迹探寻 + 小地图 Z 轴高度箭头感知 + Bug2 切向绕障 + '
+            '3D XYZ 路线录制/回放与成功路径自动沉淀；内置科考摩托高速巡航、滑翔防摔与每日黑名单防卡死。'
         )
         self.icon = task_icon('map')
         self.group_name = 'Daily Activities'
         self.group_icon = task_icon('category-daily')
         self.default_config.update({
+            '运行模式': MODE_F2_AUTO,
+            '路线文件名': DEFAULT_ROUTE_NAME,
             '目标材料': DEFAULT_MATERIAL_OPTION,
             '自定义目标怪物': DEFAULT_CUSTOM_MONSTERS,
             '优先清理当前追踪目标': True,
             '智能使用载具/滑翔寻路': True,
+            '自动沉淀成功路径': True,
             '最大清剿点位数（0=刷至明日刷新）': 0,
             '单点寻路超时（秒）': 40,
             '战后拾取声骸': False,
@@ -246,17 +311,28 @@ class MaterialFarmTask(WWOneTimeTask, BaseCombatTask):
             '阵亡使用复苏道具': False,
         })
         self.config_description.update({
+            '运行模式': '「自动追踪（F2）」零录制直接用 F2 探寻+自动避障；「路线回放」沿录制/导入的 3D 路线清剿；「路线回放 + F2补漏」先跑路线再用 F2 清剿剩余点位至明日刷新',
+            '路线文件名': '位于 routes/<路线文件名>.json（可用「🎥 大世界刷取路线录制」录制，或直接放入 BetterGI/Navigator JSON）',
             '目标材料': '选择需要刷取的目标材料，将自动匹配该材料对应的全部掉落怪种；选择「自定义怪物」可手动填写怪名',
             '自定义目标怪物': '仅在目标材料选为「自定义怪物」时生效；填写 F2 敌迹探寻中的怪物名称，多个用逗号分隔',
             '优先清理当前追踪目标': '启动时若小地图已存在追踪标，先清剿当前追踪点位再打开 F2 敌迹探寻',
-            '智能使用载具/滑翔寻路': '远距赶路或遇冰裂/深谷/受阻地形时自动召唤科考摩托（含海豚跳与滑翔飞行）及滑翔翼防摔，近距自动按 R 下车开打',
+            '智能使用载具/滑翔寻路': '根据小地图目标高度箭头智能决定载具（同层/下方用摩托+滑翔，上方优先步行跑墙防撞崖）与滑翔翼防摔',
+            '自动沉淀成功路径': '每次 F2 自动追踪成功到达并清剿后，自动将验证通过的 3D 路径抽稀保存到 routes/_auto_learned.json，下次同信标直接按路线零卡顿复现',
             '最大清剿点位数（0=刷至明日刷新）': '本次最多清理的刷怪点数量；填 0 表示持续刷取，直至所有对应怪种提示清剿完毕、等待明日刷新',
-            '单点寻路超时（秒）': '朝追踪标寻路的最长等待时间（秒），超时后判定不可达并尝试切换下一怪种',
+            '单点寻路超时（秒）': '朝追踪标寻路的最长等待时间（秒），超时后判定不可达并记入当日黑名单或切换下一怪种',
             '战后拾取声骸': '清剿完当前点位后是否顺手吸收掉落声骸',
             '使用共鸣解放': '大世界刷材料战斗过程中是否释放共鸣解放（大招）',
             '战前后切换治疗': '战斗前后切出治疗角色，保持队伍血量健康',
             '阵亡使用复苏道具': '角色阵亡时是否使用复苏道具复活（关闭时按默认机制处理）',
         })
+        self.config_type['运行模式'] = {
+            'type': 'drop_down',
+            'options': [MODE_F2_AUTO, MODE_ROUTE_ONLY, MODE_HYBRID],
+            'sub_configs': {
+                MODE_ROUTE_ONLY: ['路线文件名'],
+                MODE_HYBRID: ['路线文件名'],
+            },
+        }
         self.config_type['目标材料'] = {
             'type': 'drop_down',
             'options': list(MATERIAL_MONSTER_PRESETS.keys()) + [CUSTOM_MATERIAL_OPTION],
@@ -272,6 +348,7 @@ class MaterialFarmTask(WWOneTimeTask, BaseCombatTask):
             ('space', 0.08),
             ('a', 0.8),
         ]
+        self._nav_trace = []
 
     def switch_healer_enabled(self):
         return bool(self.config.get('战前后切换治疗', True))
@@ -365,6 +442,41 @@ class MaterialFarmTask(WWOneTimeTask, BaseCombatTask):
         if result is not None:
             self.draw_boxes('minimap_tracked_monster', result[0], color='green')
         return result
+
+    def find_minimap_tracked_marker_with_z(self, threshold=0.45):
+        """检测小地图追踪菱形标并同时识别目标相对高度箭头（'above' | 'below' | 'level'）。"""
+        result = self.find_minimap_tracked_marker(threshold=threshold)
+        if result is None:
+            return None
+        box, dist_ratio, conf = result
+        z_rel = detect_diamond_elevation_arrow(self.frame, box)
+        self.info_set('目标相对高度', Z_LABEL_MAP.get(z_rel, '同层'))
+        return box, dist_ratio, conf, z_rel
+
+    def _append_nav_trace(self, xyz, mode: str = 'foot', action: str = 'move'):
+        """被动记录单次寻路轨迹点，成功后可自动抽稀沉淀为 3D 路线。"""
+        if xyz is None:
+            return
+        pt = {
+            'x': int(xyz[0]),
+            'y': int(xyz[1]),
+            'z': int(xyz[2]),
+            'mode': mode,
+            'action': action,
+        }
+        if not hasattr(self, '_nav_trace') or self._nav_trace is None:
+            self._nav_trace = []
+        if self._nav_trace:
+            last = self._nav_trace[-1]
+            if (
+                last['x'] == pt['x']
+                and last['y'] == pt['y']
+                and last['z'] == pt['z']
+                and last['mode'] == pt['mode']
+                and last['action'] == pt['action']
+            ):
+                return
+        self._nav_trace.append(pt)
 
     def _get_minimap_inner_gray(self):
         mm_box = self.get_box_by_name('box_minimap')
@@ -499,14 +611,65 @@ class MaterialFarmTask(WWOneTimeTask, BaseCombatTask):
         self.ensure_main(time_out=15)
         return 'nearby'
 
-    def _navigate_motorbike_segment(self, deadline: float):
-        """使用科考摩托（含海豚跳与滑翔飞行）朝追踪菱形标高速赶路，靠近目标或卡死时自动下车。
+    def _try_tangential_bypass(self, direction_angle: float, side: int, deadline: float, max_duration: float = 2.6) -> str:
+        """Bug2 切向绕障：沿目标方向 ±70° 切向持续疾跑脱离墙角/岩石，随后回归主朝向。
 
         Returns:
-            str: 'combat' | 'dismounted_near' | 'dismounted_fallback' | 'lost' | 'timeout'
+            str: 'combat' | 'bypassed' | 'blocked'
+        """
+        tangent_angle = (float(direction_angle) + 70.0 * (1 if side >= 0 else -1)) % 360.0
+        side_label = '右侧 +70°' if side >= 0 else '左侧 -70°'
+        self.log_info(f'启动 Bug2 切向绕障（{side_label}）')
+        start_xyz = self.read_world_xyz()
+        end_time = min(deadline, time.monotonic() + max_duration)
+        cur_dir = None
+        cur_adj = None
+        last_check = time.monotonic()
+        try:
+            while time.monotonic() < end_time:
+                self.next_frame()
+                if not self.in_team_and_world():
+                    break
+                if self.has_target() or self.check_health_bar():
+                    if self.in_combat(target=True):
+                        return 'combat'
+                my_angle = self.get_my_angle()
+                turn_angle = self.get_angle_between(my_angle, tangent_angle)
+                cur_dir, cur_adj, should_continue = self._navigate_based_on_angle(turn_angle, cur_dir, cur_adj)
+                now = time.monotonic()
+                if now - last_check >= 0.65:
+                    last_check = now
+                    cur_xyz = self.read_world_xyz()
+                    self._append_nav_trace(cur_xyz, mode='foot', action='move')
+                    dxy, _ = xyz_delta(start_xyz, cur_xyz)
+                    if dxy is not None and dxy >= 10.0:
+                        self.log_info(f'Bug2 切向绕障成功脱离障碍（净位移 ΔXY={dxy:.1f}）')
+                        return 'bypassed'
+                    if self.in_combat(target=True):
+                        return 'combat'
+                if should_continue:
+                    continue
+                self.sleep(0.05)
+            cur_xyz = self.read_world_xyz()
+            dxy, _ = xyz_delta(start_xyz, cur_xyz)
+            if dxy is not None and dxy >= 8.0:
+                return 'bypassed'
+            return 'blocked'
+        finally:
+            self._stop_movement(cur_dir)
+            if cur_adj:
+                self.send_key_up(cur_adj)
+            self._release_all_nav_keys()
+
+    def _navigate_motorbike_segment(self, deadline: float, initial_z_rel: str = 'level'):
+        """使用科考摩托（含海豚跳与滑翔飞行）朝追踪菱形标高速赶路，结合 Z 轴高度箭头与防摔检测。
+
+        Returns:
+            str: 'combat' | 'dismounted_near' | 'dismounted_fallback' | 'fell_below' | 'lost' | 'timeout'
         """
         missing_since = None
         last_xyz = self.read_world_xyz()
+        self._append_nav_trace(last_xyz, mode='bike', action='move')
         last_xyz_time = time.monotonic()
         last_hud_check = last_xyz_time
         last_stuck_xyz = last_xyz
@@ -514,6 +677,7 @@ class MaterialFarmTask(WWOneTimeTask, BaseCombatTask):
         anchor_xyz = last_xyz
         bike_stuck_count = 0
         cumulative_drop = 0.0
+        started_non_above = initial_z_rel != 'above'
         driving = False
         boosting = False
 
@@ -542,7 +706,7 @@ class MaterialFarmTask(WWOneTimeTask, BaseCombatTask):
                         return 'combat'
                     return 'dismounted_near'
 
-                found = self.find_minimap_tracked_marker()
+                found = self.find_minimap_tracked_marker_with_z()
                 if found is None:
                     if missing_since is None:
                         missing_since = now
@@ -555,7 +719,24 @@ class MaterialFarmTask(WWOneTimeTask, BaseCombatTask):
                     continue
 
                 missing_since = None
-                marker_box, dist_ratio, _ = found
+                marker_box, dist_ratio, _, z_rel = found
+
+                # 跌落深谷且目标翻转至上方▲：摩托无法爬垂直崖壁，立刻下车触发快速重新传送复位
+                if started_non_above and cumulative_drop <= -15.0 and z_rel == 'above':
+                    self.log_info(
+                        f'检测到跌落悬崖且目标位于上方▲ (累计ΔZ={cumulative_drop:.1f})，立刻下车快速复位'
+                    )
+                    self.dismount_motorbike()
+                    return 'fell_below'
+
+                # 目标在上方▲且已接近：提前下车切步行跑墙攀爬，避免摩托顶撞崖壁
+                if z_rel == 'above' and dist_ratio < 0.42:
+                    self.log_info(f'目标位于上方▲且已接近 (dist={dist_ratio:.2f})，提前下车切步行跑墙攀爬')
+                    self.dismount_motorbike()
+                    if self.in_combat(target=True):
+                        return 'combat'
+                    return 'dismounted_near'
+
                 # 接近目标（dist_ratio < 0.34）提前安全下车，切回步行中键索敌开打
                 if dist_ratio < 0.34:
                     self.log_info(f'科考摩托已抵达目标附近 (dist={dist_ratio:.2f})，下车切回步行索敌')
@@ -588,7 +769,7 @@ class MaterialFarmTask(WWOneTimeTask, BaseCombatTask):
                     self.sleep(steer_dur)
                     self.send_key_up(steer_key)
 
-                # 高频读取 XYZ：捕捉冲出冰崖/深谷的下坠窗口，启动摩托滑翔；记录累计跌落深度
+                # 高频读取 XYZ：捕捉冲出冰崖/深谷的下坠窗口，启动摩托滑翔；记录累计跌落深度与轨迹
                 if now - last_xyz_time >= 0.65:
                     cur_xyz = self.read_world_xyz()
                     _, dz_short = xyz_delta(last_xyz, cur_xyz)
@@ -596,15 +777,21 @@ class MaterialFarmTask(WWOneTimeTask, BaseCombatTask):
                     last_xyz_time = now
                     if dz_short is not None and dz_short <= -3.5:
                         cumulative_drop += dz_short
-                        self.log_info(f'检测到悬崖/深谷下坠 (ΔZ={dz_short:.1f})，启动摩托滑翔飞行跨越')
+                        self._append_nav_trace(cur_xyz, mode='bike', action='glide')
+                        glide_tail = 0.85 if z_rel == 'below' else 0.70
+                        self.log_info(
+                            f'检测到悬崖/深谷下坠 (ΔZ={dz_short:.1f}, 目标高度={Z_LABEL_MAP.get(z_rel, "同层")})，启动摩托滑翔飞行跨越'
+                        )
                         self.send_key_down('space')
                         self.send_key_down('lcontrol')
                         self.sleep(0.45)
                         self.send_key_up('lcontrol')
-                        self.sleep(0.70)
+                        self.sleep(glide_tail)
                         self.send_key_up('space')
-                    elif dz_short is not None and dz_short > 1.0:
-                        cumulative_drop = max(0.0, cumulative_drop + dz_short)
+                    else:
+                        self._append_nav_trace(cur_xyz, mode='bike', action='move')
+                        if dz_short is not None and dz_short > 1.0:
+                            cumulative_drop = max(0.0, cumulative_drop + dz_short)
 
                 # 每 2.2s 检查真实水平位移，且只有相对锚点净位移 >= 18 才清零受阻计数（防止原地海豚跳清零计数）
                 if now - last_stuck_check >= 2.2:
@@ -619,12 +806,14 @@ class MaterialFarmTask(WWOneTimeTask, BaseCombatTask):
                     elif dxy is not None and dxy < 6.0:
                         bike_stuck_count += 1
                         self.log_info(
-                            f'科考摩托疑似受阻 #{bike_stuck_count} (ΔXY={dxy:.1f}, 锚点净位移={anchor_dxy if anchor_dxy is not None else -1:.1f}, ΔZ={dz:.1f})'
+                            f'科考摩托疑似受阻 #{bike_stuck_count} (ΔXY={dxy:.1f}, 锚点净位移={anchor_dxy if anchor_dxy is not None else -1:.1f}, ΔZ={dz:.1f}, 目标高度={Z_LABEL_MAP.get(z_rel, "同层")})'
                         )
-                        # 若已跌落深谷并顶在悬崖壁下，摩托无法垂直爬墙，直接下车切步行跑墙爬坡
-                        if cumulative_drop <= -18.0 or bike_stuck_count >= 3:
-                            self.log_info('科考摩托连续受阻或处于崖壁下方，主动下车切换步行/跑墙脱困')
+                        # 目标在上方▲或已跌落崖底时，摩托无法垂直爬墙，直接下车切步行跑墙/Bug2 绕障
+                        if z_rel == 'above' or cumulative_drop <= -18.0 or bike_stuck_count >= 3:
+                            self.log_info('目标位于高处或摩托连续受阻，主动下车切换步行/跑墙脱困')
                             self.dismount_motorbike()
+                            if started_non_above and cumulative_drop <= -15.0 and z_rel == 'above':
+                                return 'fell_below'
                             return 'dismounted_fallback'
                         if bike_stuck_count == 1:
                             self._perform_motorbike_flight_hop(glide_seconds=0.95, double_hop=False)
@@ -640,33 +829,43 @@ class MaterialFarmTask(WWOneTimeTask, BaseCombatTask):
             self._release_all_nav_keys()
 
     def navigate_to_tracked_monster(self, time_out=40):
-        """沿小地图官方追踪菱形标 + 左下角 XYZ 闭环自动寻路（支持科考摩托/摩托飞行与滑翔防摔）。
+        """沿小地图官方追踪菱形标 + Z 轴高度箭头 + 左下角 XYZ 闭环自动寻路（含 Bug2 绕障与载具/滑翔）。
 
         Returns:
-            str: 'combat' | 'timeout' | 'lost'
+            str: 'combat' | 'timeout' | 'lost' | 'fell_below'
         """
         start = time.monotonic()
         deadline = start + time_out
         use_vehicle = bool(self.config.get('智能使用载具/滑翔寻路', True))
         bike_unavailable = False
+        self._nav_trace = []
 
-        # 若开始寻路时已经在车上，或目标较远且开启智能载具，先走科考摩托高速段（上限 22s，预留步行/爬墙时间）
         self.next_frame()
+        init_xyz = self.read_world_xyz()
+        init_marker = self.find_minimap_tracked_marker_with_z()
+        init_z_rel = init_marker[3] if init_marker is not None else 'level'
+        started_non_above = init_z_rel != 'above'
+        already_mounted = self.is_on_motorbike() if self.in_team_and_world() else False
+        self._append_nav_trace(init_xyz, mode='bike' if already_mounted else 'foot', action='move')
+
+        # 目标在上方▲时不盲目召唤摩托撞崖壁，优先步行跑墙/攀爬；同层或下方▼且距离远则优先科考摩托高速段
         if use_vehicle and self.in_team_and_world():
-            init_marker = self.find_minimap_tracked_marker()
-            already_mounted = self.is_on_motorbike()
-            should_try_mount = already_mounted or (init_marker is not None and init_marker[1] >= 0.78)
-            if should_try_mount:
-                if already_mounted or self.try_summon_motorbike():
-                    bike_deadline = min(deadline, time.monotonic() + min(22.0, time_out * 0.55))
-                    seg_res = self._navigate_motorbike_segment(bike_deadline)
-                    if seg_res in ('combat', 'lost'):
-                        return seg_res
-                    if seg_res == 'dismounted_fallback':
+            if init_z_rel == 'above' and not already_mounted:
+                self.log_info('检测到目标位于上方▲，优先采用步行跑墙/攀爬路线，跳过载具召唤')
+                bike_unavailable = True
+            else:
+                should_try_mount = already_mounted or (init_marker is not None and init_marker[1] >= 0.78)
+                if should_try_mount:
+                    if already_mounted or self.try_summon_motorbike():
+                        bike_deadline = min(deadline, time.monotonic() + min(22.0, time_out * 0.55))
+                        seg_res = self._navigate_motorbike_segment(bike_deadline, initial_z_rel=init_z_rel)
+                        if seg_res in ('combat', 'lost', 'fell_below'):
+                            return seg_res
+                        if seg_res == 'dismounted_fallback':
+                            bike_unavailable = True
+                    else:
                         bike_unavailable = True
-                else:
-                    bike_unavailable = True
-        elif self.is_on_motorbike():
+        elif already_mounted:
             self.dismount_motorbike()
 
         current_direction = None
@@ -678,10 +877,12 @@ class MaterialFarmTask(WWOneTimeTask, BaseCombatTask):
         last_glide_check = last_pos_check
         last_minimap_gray = self._get_minimap_inner_gray()
         stuck_count = 0
-        maneuver_idx = 0
+        bypass_side = 1
         last_retarget = 0.0
         gliding = False
         glide_started_at = 0.0
+        cumulative_drop = 0.0
+        layer_mismatch_since = None
 
         self.center_camera()
         try:
@@ -703,7 +904,7 @@ class MaterialFarmTask(WWOneTimeTask, BaseCombatTask):
                     if self.in_combat(target=True):
                         return 'combat'
 
-                found = self.find_minimap_tracked_marker()
+                found = self.find_minimap_tracked_marker_with_z()
                 if found is None:
                     if missing_since is None:
                         missing_since = now
@@ -715,32 +916,57 @@ class MaterialFarmTask(WWOneTimeTask, BaseCombatTask):
                     continue
 
                 missing_since = None
-                marker_box, dist_ratio, _ = found
+                marker_box, dist_ratio, _, z_rel = found
                 mm_box = self.get_box_by_name('box_minimap')
                 direction_angle = calculate_angle_clockwise(mm_box, marker_box)
                 my_angle = self.get_my_angle()
                 turn_angle = self.get_angle_between(my_angle, direction_angle)
 
-                # 全图滑翔防摔/跨崖辅助：利用实时 Z 坐标检测高落差自由落体
-                if use_vehicle and now - last_glide_check >= 0.7:
+                # 垂直分层不匹配看门狗：水平几乎重叠（dist<0.28）却持续处于上/下不同高度层超 12s，提前止损
+                if dist_ratio < 0.28 and z_rel in ('above', 'below'):
+                    if layer_mismatch_since is None:
+                        layer_mismatch_since = now
+                    elif now - layer_mismatch_since >= 12.0:
+                        self.log_info(
+                            f'水平已抵达但目标持续位于不同高度层（{Z_LABEL_MAP.get(z_rel)}），提前止损切换点位'
+                        )
+                        return 'timeout'
+                else:
+                    layer_mismatch_since = None
+
+                # 全图滑翔防摔/跨崖辅助：利用实时 Z 坐标检测高落差自由落体，并记录轨迹与累计跌落
+                if now - last_glide_check >= 0.7:
                     cur_xyz_g = self.read_world_xyz()
                     _, dz_g = xyz_delta(last_glide_xyz, cur_xyz_g)
                     last_glide_xyz = cur_xyz_g
                     last_glide_check = now
-                    if dz_g is not None and dz_g <= -3.5 and not gliding:
-                        self.log_info(f'步行下坠 (ΔZ={dz_g:.1f})，展开滑翔翼防摔并滑向目标')
-                        self.send_key('space', down_time=0.06, after_sleep=0.08)
-                        gliding = True
-                        glide_started_at = now
-                    elif gliding:
-                        if dist_ratio < 0.25:
-                            # 接近目标直接左键下落攻击落地开怪
-                            self.click(0.5, 0.5, down_time=0.05, after_sleep=0.2)
-                            gliding = False
-                            if self.in_combat(target=True):
-                                return 'combat'
-                        elif (dz_g is not None and abs(dz_g) <= 0.5) or (now - glide_started_at >= 4.5):
-                            gliding = False
+                    if dz_g is not None and dz_g <= -3.5:
+                        cumulative_drop += dz_g
+                        self._append_nav_trace(cur_xyz_g, mode='foot', action='glide')
+                        if use_vehicle and not gliding:
+                            self.log_info(f'步行下坠 (ΔZ={dz_g:.1f})，展开滑翔翼防摔并滑向目标')
+                            self.send_key('space', down_time=0.06, after_sleep=0.08)
+                            gliding = True
+                            glide_started_at = now
+                    else:
+                        self._append_nav_trace(cur_xyz_g, mode='foot', action='move')
+                        if dz_g is not None and dz_g > 1.0:
+                            cumulative_drop = max(0.0, cumulative_drop + dz_g)
+                        if gliding:
+                            if dist_ratio < 0.25 and z_rel != 'above':
+                                # 接近目标直接左键下落攻击落地开怪
+                                self.click(0.5, 0.5, down_time=0.05, after_sleep=0.2)
+                                gliding = False
+                                if self.in_combat(target=True):
+                                    return 'combat'
+                            elif (dz_g is not None and abs(dz_g) <= 0.5) or (now - glide_started_at >= 4.5):
+                                gliding = False
+
+                    if started_non_above and cumulative_drop <= -16.0 and z_rel == 'above':
+                        self.log_info(
+                            f'步行跌落崖底且目标位于上方▲ (累计ΔZ={cumulative_drop:.1f})，触发快速重新传送复位'
+                        )
+                        return 'fell_below'
 
                 # 卡地形检测：优先使用左下角真实 XYZ 水平位移（抗雪原纯白纹理误判），无 XYZ 时回退小地图灰度差
                 if now - last_pos_check >= 2.4:
@@ -764,16 +990,22 @@ class MaterialFarmTask(WWOneTimeTask, BaseCombatTask):
                     if not moved or (not actively_climbing and self.find_one('on_the_wall', threshold=0.7)):
                         stuck_count += 1
                         logger.info(
-                            f'MaterialFarmTask: 步行受阻 #{stuck_count} (dist_ratio={dist_ratio:.2f}, dxy={dxy}, dz={dz})'
+                            f'MaterialFarmTask: 步行受阻 #{stuck_count} (dist_ratio={dist_ratio:.2f}, z={z_rel}, dxy={dxy}, dz={dz})'
                         )
                         self._stop_movement(current_direction)
                         current_direction = None
-                        # 若步行遇到深谷/冰裂/大坡等不可步行地形，尝试召唤科考摩托 + 海豚跳/滑翔飞行跨越
-                        if use_vehicle and not bike_unavailable and stuck_count == 2 and dist_ratio >= 0.35:
+                        # 若步行遇到深谷/冰裂/大坡等不可步行地形且目标不在上方▲，尝试召唤科考摩托跨越
+                        if (
+                            use_vehicle
+                            and not bike_unavailable
+                            and stuck_count == 2
+                            and dist_ratio >= 0.35
+                            and z_rel != 'above'
+                        ):
                             if self.try_summon_motorbike():
                                 self._perform_motorbike_flight_hop(glide_seconds=1.1, double_hop=False)
-                                seg_res = self._navigate_motorbike_segment(deadline)
-                                if seg_res in ('combat', 'lost', 'timeout'):
+                                seg_res = self._navigate_motorbike_segment(deadline, initial_z_rel=z_rel)
+                                if seg_res in ('combat', 'lost', 'timeout', 'fell_below'):
                                     return seg_res
                                 bike_unavailable = True
                                 stuck_count = 0
@@ -783,9 +1015,16 @@ class MaterialFarmTask(WWOneTimeTask, BaseCombatTask):
                                 bike_unavailable = True
                         if stuck_count >= 4:
                             return 'timeout'
-                        key, dur = self._stuck_maneuvers[maneuver_idx % len(self._stuck_maneuvers)]
-                        maneuver_idx += 1
-                        self.send_key(key, down_time=dur, after_sleep=0.2)
+                        # Bug2 切向绕障（左右交替 ±70° 切向脱困）
+                        bypass_res = self._try_tangential_bypass(direction_angle, bypass_side, deadline)
+                        bypass_side *= -1
+                        if bypass_res == 'combat':
+                            return 'combat'
+                        if bypass_res == 'bypassed':
+                            stuck_count = 0
+                            last_xyz = self.read_world_xyz()
+                            continue
+                        # 切向也被矮障挡住时辅以起跳脱困
                         self.send_key('space', down_time=0.06, after_sleep=0.15)
                         continue
                     else:
@@ -810,6 +1049,244 @@ class MaterialFarmTask(WWOneTimeTask, BaseCombatTask):
                 self.send_key_up(current_adjust)
             self._release_all_nav_keys()
 
+    def follow_waypoint_segment(
+        self,
+        segment: dict,
+        time_out: float = 90.0,
+        stop_on_combat: bool = True,
+        start_wp_idx: int = 0,
+    ) -> str:
+        """基于左下角 3D XYZ 闭环 + get_my_angle() 精确回放一段路点序列。
+
+        Returns:
+            str: 'combat' | 'arrived' | 'stuck' | 'timeout' | 'no_xyz'
+        """
+        waypoints = list((segment or {}).get('waypoints') or [])
+        if not waypoints or start_wp_idx >= len(waypoints):
+            return 'arrived'
+
+        use_vehicle = bool(self.config.get('智能使用载具/滑翔寻路', True))
+        deadline = time.monotonic() + max(15.0, float(time_out))
+        wp_idx = max(0, int(start_wp_idx))
+        self._last_wp_idx = wp_idx
+        current_direction = None
+        current_adjust = None
+        driving_bike = False
+        boosting_bike = False
+        mounted = False
+        missing_xyz_since = None
+        last_xyz = None
+        wp_anchor_xyz = None
+        wp_anchor_time = time.monotonic()
+        wp_bypass_tried = False
+        bypass_side = 1
+        last_retarget = 0.0
+
+        self.log_info(
+            f'开始 3D 路线回放：路段 {segment.get("id", "seg")}（从第 {wp_idx + 1}/{len(waypoints)} 个路点出发）'
+        )
+        try:
+            while wp_idx < len(waypoints) and time.monotonic() < deadline:
+                self.next_frame()
+                if not self.in_team_and_world():
+                    self._stop_movement(current_direction)
+                    current_direction = None
+                    driving_bike = False
+                    boosting_bike = False
+                    self.sleep(0.2)
+                    continue
+
+                now = time.monotonic()
+                if stop_on_combat and (self.has_target() or self.check_health_bar() or (now - last_retarget >= 1.5)):
+                    last_retarget = now
+                    if self.in_combat(target=True):
+                        if mounted:
+                            self.dismount_motorbike()
+                        self._last_wp_idx = wp_idx
+                        return 'combat'
+
+                cur_xyz = self.read_world_xyz()
+                if cur_xyz is None:
+                    if missing_xyz_since is None:
+                        missing_xyz_since = now
+                    elif now - missing_xyz_since >= 3.5:
+                        self.log_info('路线回放期间连续未读到左下角 XYZ 坐标，退出当前路段')
+                        return 'no_xyz'
+                    self.sleep(0.12)
+                    continue
+                missing_xyz_since = None
+
+                if wp_anchor_xyz is None:
+                    wp_anchor_xyz = cur_xyz
+                    wp_anchor_time = now
+
+                wp = waypoints[wp_idx]
+                wp_xyz = (wp['x'], wp['y'], wp['z'])
+                dxy = horizontal_distance(cur_xyz, wp_xyz)
+                dz_target = wp['z'] - cur_xyz[2]
+                _, dz_step = xyz_delta(last_xyz, cur_xyz)
+                last_xyz = cur_xyz
+
+                arrive_radius = 15.0 if mounted else 10.0
+                if dxy <= arrive_radius and abs(dz_target) <= 18.0:
+                    self._last_wp_idx = wp_idx
+                    if wp.get('action') == 'combat':
+                        self._stop_movement(current_direction)
+                        current_direction = None
+                        self._release_all_nav_keys()
+                        driving_bike = False
+                        boosting_bike = False
+                        if mounted or self.is_on_motorbike():
+                            self.dismount_motorbike()
+                            mounted = False
+                        if self.in_combat(target=True) or stop_on_combat:
+                            return 'combat'
+                    wp_idx += 1
+                    wp_anchor_xyz = cur_xyz
+                    wp_anchor_time = now
+                    wp_bypass_tried = False
+                    continue
+
+                # 按路点模式切换载具/步行
+                want_bike = use_vehicle and (wp.get('mode') == 'bike') and dxy >= 26.0 and dz_target < 6.0
+                if want_bike and not mounted:
+                    self._stop_movement(current_direction)
+                    current_direction = None
+                    mounted = self.try_summon_motorbike()
+                elif not want_bike and mounted and (wp.get('mode') == 'foot' or dxy <= 22.0 or dz_target >= 6.0):
+                    self.dismount_motorbike()
+                    mounted = False
+                    driving_bike = False
+                    boosting_bike = False
+
+                bearing = world_bearing_clockwise(cur_xyz, wp_xyz)
+                my_angle = self.get_my_angle()
+                turn_angle = self.get_angle_between(my_angle, bearing)
+
+                if mounted:
+                    if not driving_bike:
+                        self.send_key_down('w')
+                        driving_bike = True
+                    want_boost = abs(turn_angle) <= 22.0 and dxy >= 25.0
+                    if want_boost and not boosting_bike:
+                        self.send_key_down('lshift')
+                        boosting_bike = True
+                    elif not want_boost and boosting_bike:
+                        self.send_key_up('lshift')
+                        boosting_bike = False
+                    steer_key, steer_dur = compute_motorbike_steer_pulse(turn_angle)
+                    if steer_key is not None:
+                        self.send_key_down(steer_key)
+                        self.sleep(steer_dur)
+                        self.send_key_up(steer_key)
+                    if wp.get('action') == 'glide' or (dz_step is not None and dz_step <= -3.5):
+                        self.send_key_down('space')
+                        self.send_key_down('lcontrol')
+                        self.sleep(0.45)
+                        self.send_key_up('lcontrol')
+                        self.sleep(0.55)
+                        self.send_key_up('space')
+                else:
+                    if wp.get('action') == 'jump':
+                        self.send_key('space', down_time=0.06, after_sleep=0.08)
+                    elif wp.get('action') == 'glide' or (dz_step is not None and dz_step <= -3.5):
+                        self.send_key('space', down_time=0.06, after_sleep=0.08)
+                    current_direction, current_adjust, should_continue = self._navigate_based_on_angle(
+                        turn_angle, current_direction, current_adjust
+                    )
+                    if should_continue:
+                        continue
+
+                # 单路点受阻看门狗：8 秒内净位移 < 4 时尝试一次 Bug2 切向绕障，再卡 6 秒退出当前路段
+                if now - wp_anchor_time >= 8.0:
+                    anchor_dxy = horizontal_distance(wp_anchor_xyz, cur_xyz)
+                    if anchor_dxy >= 6.0:
+                        wp_anchor_xyz = cur_xyz
+                        wp_anchor_time = now
+                        wp_bypass_tried = False
+                    elif not wp_bypass_tried:
+                        wp_bypass_tried = True
+                        wp_anchor_time = now
+                        self._stop_movement(current_direction)
+                        current_direction = None
+                        if mounted:
+                            self.dismount_motorbike()
+                            mounted = False
+                            driving_bike = False
+                            boosting_bike = False
+                        bypass_res = self._try_tangential_bypass(bearing, bypass_side, deadline)
+                        bypass_side *= -1
+                        if bypass_res == 'combat':
+                            self._last_wp_idx = wp_idx
+                            return 'combat'
+                    else:
+                        self.log_info(f'路线回放第 {wp_idx + 1} 路点持续受阻，安全退出本路段')
+                        return 'stuck'
+
+                self.sleep(0.05)
+
+            if mounted or self.is_on_motorbike():
+                self.dismount_motorbike()
+            if self.in_combat(target=True):
+                return 'combat'
+            return 'arrived' if wp_idx >= len(waypoints) else 'timeout'
+        finally:
+            self._stop_movement(current_direction)
+            if current_adjust:
+                self.send_key_up(current_adjust)
+            self._release_all_nav_keys()
+
+    def _run_recorded_route_playback(
+        self,
+        route_store: RouteStore,
+        route_name: str,
+        max_rounds: int,
+        cleared: int,
+        nav_timeout: int,
+    ) -> int:
+        """按顺序回放路线文件中与当前位置可达的路段，逐点清剿战斗点。"""
+        route = route_store.load_route(route_name)
+        if not route or not route.get('segments'):
+            self.log_info(
+                f'未找到可回放路线「{route_name}」（请先用「🎥 大世界刷取路线录制」录制，或将 JSON 放入 routes/ 目录）'
+            )
+            return cleared
+
+        segments = route['segments']
+        self.log_info(f'已加载路线「{route.get("name", route_name)}」，共 {len(segments)} 段')
+        for seg_idx, seg in enumerate(segments):
+            if max_rounds > 0 and cleared >= max_rounds:
+                break
+            self.ensure_main(time_out=60)
+            cur_xyz = self.read_world_xyz()
+            sxyz = seg.get('start_xyz')
+            if cur_xyz is not None and sxyz and horizontal_distance(cur_xyz, sxyz) > 180.0:
+                self.log_info(
+                    f'跳过路段 {seg.get("id", seg_idx + 1)}：起点距离当前位置过远 '
+                    f'({horizontal_distance(cur_xyz, sxyz):.0f} > 180，需先传送到对应信标)'
+                )
+                continue
+
+            wp_start = 0
+            total_wps = len(seg.get('waypoints') or [])
+            while wp_start < total_wps and (max_rounds == 0 or cleared < max_rounds):
+                res = self.follow_waypoint_segment(
+                    seg,
+                    time_out=max(float(nav_timeout) * 2.0, 90.0),
+                    stop_on_combat=True,
+                    start_wp_idx=wp_start,
+                )
+                if res == 'combat':
+                    self._clear_and_collect_current_spot()
+                    cleared += 1
+                    self.info_set('已清剿点位', cleared)
+                    self.log_info(f'路线回放完成第 {cleared} 处材料点清剿')
+                    wp_start = getattr(self, '_last_wp_idx', wp_start) + 1
+                    self.sleep(0.8)
+                else:
+                    break
+        return cleared
+
     def _clear_and_collect_current_spot(self):
         # 开打前确保已经下车（骑行态无法释放共鸣者技能）
         if self.is_on_motorbike():
@@ -832,34 +1309,53 @@ class MaterialFarmTask(WWOneTimeTask, BaseCombatTask):
 
     def run(self):
         WWOneTimeTask.run(self)
+        run_mode = str(self.config.get('运行模式') or MODE_F2_AUTO).strip()
+        route_name = str(self.config.get('路线文件名') or DEFAULT_ROUTE_NAME).strip()
+        auto_learn = bool(self.config.get('自动沉淀成功路径', True))
         material_name = str(self.config.get('目标材料') or DEFAULT_MATERIAL_OPTION).strip()
         monsters = self.resolve_target_monsters()
         use_current_first = bool(self.config.get('优先清理当前追踪目标', True))
         max_rounds = max(0, int(self.config.get('最大清剿点位数（0=刷至明日刷新）', 0)))
         nav_timeout = max(10, int(self.config.get('单点寻路超时（秒）', 40)))
 
-        if not monsters and not use_current_first:
+        if run_mode == MODE_F2_AUTO and not monsters and not use_current_first:
             raise RuntimeError('未匹配到任何目标怪物，请选择目标材料或在「自定义目标怪物」中填写怪名')
 
         self.ensure_main(time_out=60)
+        route_store = RouteStore()
+        blacklist = UnreachableBlacklist()
+
         monster_idx = 0
         consecutive_timeouts = 0
         consecutive_lost = 0
         cleared = 0
         attempts = 0
+        cur_monster = monsters[0] if monsters else ''
         # max_rounds == 0 时不限次数持续刷取，直到所有对应怪种提示清剿完毕等待明日刷新
         max_attempts = 1000 if max_rounds == 0 else max(max_rounds * 3, max_rounds + 6)
         exhausted_monsters = []
         skipped_monsters = []
 
+        self.info_set('运行模式', run_mode)
         self.info_set('目标材料', material_name)
         self.info_set('已清剿点位', 0)
+        self.info_set('今日黑名单数', blacklist.count())
         self.log_info(
-            f'开始刷取「{material_name}」，自动匹配怪种：{"、".join(monsters) if monsters else "仅当前追踪目标"}'
-            + ('（模式：不限次数，刷至明日刷新）' if max_rounds == 0 else f'（上限：{max_rounds} 处）')
+            f'开始刷取「{material_name}」（模式：{run_mode}），匹配怪种：'
+            f'{"、".join(monsters) if monsters else "仅当前追踪目标"}'
+            + ('（不限次数，刷至明日刷新）' if max_rounds == 0 else f'（上限：{max_rounds} 处）')
         )
 
         try:
+            # 路线回放 / 混合模式：先跑已录制或导入的 3D 路线
+            if run_mode in (MODE_ROUTE_ONLY, MODE_HYBRID):
+                cleared = self._run_recorded_route_playback(
+                    route_store, route_name, max_rounds, cleared, nav_timeout
+                )
+                if run_mode == MODE_ROUTE_ONLY:
+                    self.log_info(f'路线回放模式执行完毕，共清理 {cleared} 处材料点', notify=True)
+                    return
+
             while (max_rounds == 0 or cleared < max_rounds) and attempts < max_attempts:
                 attempts += 1
                 progress_label = f'{cleared} / 不限（刷至明日刷新）' if max_rounds == 0 else f'{cleared}/{max_rounds}'
@@ -867,14 +1363,16 @@ class MaterialFarmTask(WWOneTimeTask, BaseCombatTask):
                 self.ensure_main(time_out=60)
                 self.next_frame()
 
-                marker = self.find_minimap_tracked_marker()
+                marker = self.find_minimap_tracked_marker_with_z()
                 need_detect = True
                 if marker is not None:
-                    _, dist_ratio, conf = marker
+                    _, dist_ratio, conf, z_rel = marker
                     # 首轮若勾选优先跑当前已追踪目标则直接出发；后续轮次若下一波就在小地图圆内（<0.78r）也直接奔跑省去传信标
                     if (attempts == 1 and use_current_first) or (attempts > 1 and dist_ratio < 0.78):
                         need_detect = False
-                        logger.info(f'小地图已存在可追踪目标 (dist={dist_ratio:.2f}, conf={conf:.2f})')
+                        logger.info(
+                            f'小地图已存在可追踪目标 (dist={dist_ratio:.2f}, conf={conf:.2f}, z={z_rel})'
+                        )
 
                 if need_detect:
                     if monster_idx >= len(monsters):
@@ -905,14 +1403,62 @@ class MaterialFarmTask(WWOneTimeTask, BaseCombatTask):
                             consecutive_lost = 0
                             continue
 
-                nav_result = self.navigate_to_tracked_monster(time_out=nav_timeout)
+                start_xyz = self.read_world_xyz()
+                # 当日不可达点位黑名单快速跳过，避免反复撞同一悬崖/洞穴死角
+                if cur_monster and blacklist.is_blocked(cur_monster, start_xyz):
+                    consecutive_timeouts += 1
+                    self.log_info(
+                        f'点位 ({start_xyz}) 已记入「{cur_monster}」今日黑名单，快速跳过（第 {consecutive_timeouts} 次）'
+                    )
+                    if consecutive_timeouts >= 2 and monster_idx < len(monsters):
+                        skipped_name = monsters[monster_idx]
+                        if skipped_name not in skipped_monsters:
+                            skipped_monsters.append(skipped_name)
+                        monster_idx += 1
+                        consecutive_timeouts = 0
+                    continue
+
+                # 优先匹配已录制路线或自动沉淀的历史成功路径，实现同信标零卡顿复现
+                nav_result = None
+                used_cached_route = False
+                matched_seg = None
+                if start_xyz is not None:
+                    if run_mode == MODE_HYBRID and route_name:
+                        matched_seg = route_store.find_matching_segment(route_name, start_xyz, monster=cur_monster)
+                    if matched_seg is None and auto_learn:
+                        matched_seg = route_store.find_auto_learned_segment(cur_monster, start_xyz)
+                if matched_seg is not None:
+                    used_cached_route = True
+                    self.log_info(
+                        f'命中已验证 3D 路径「{matched_seg.get("id")}」（来源：{matched_seg.get("source")}），优先沿路线直达'
+                    )
+                    wp_res = self.follow_waypoint_segment(matched_seg, time_out=nav_timeout, stop_on_combat=True)
+                    if wp_res == 'combat':
+                        nav_result = 'combat'
+                    elif wp_res == 'arrived' and self.in_combat(target=True):
+                        nav_result = 'combat'
+                    else:
+                        self.log_info(f'3D 路径回放结束 ({wp_res})，无缝切回 F2 实时追踪收尾')
+
+                if nav_result is None:
+                    nav_result = self.navigate_to_tracked_monster(time_out=nav_timeout)
+
                 if nav_result == 'combat':
+                    end_xyz = self.read_world_xyz()
                     self._clear_and_collect_current_spot()
                     cleared += 1
                     consecutive_timeouts = 0
                     consecutive_lost = 0
                     self.info_set('已清剿点位', cleared)
                     self.log_info(f'已完成第 {cleared} 处材料点清剿')
+                    # 自动沉淀本次 F2 实时追踪的成功路径
+                    if auto_learn and not used_cached_route and len(getattr(self, '_nav_trace', [])) >= 2:
+                        if end_xyz is not None:
+                            self._append_nav_trace(end_xyz, mode='foot', action='combat')
+                        else:
+                            self._nav_trace[-1]['action'] = 'combat'
+                        if route_store.save_auto_learned_segment(material_name, cur_monster, self._nav_trace):
+                            self.log_info(f'已自动沉淀「{cur_monster}」成功路径至 routes/_auto_learned.json')
                     # 等待游戏将追踪标自动切到下一处刷新点
                     self.sleep(1.0)
                 elif nav_result == 'lost':
@@ -936,8 +1482,13 @@ class MaterialFarmTask(WWOneTimeTask, BaseCombatTask):
                 else:
                     consecutive_timeouts += 1
                     consecutive_lost = 0
-                    self.log_info(f'寻路超时（连续第 {consecutive_timeouts} 次），尝试切换目标')
+                    reason = '跌落崖底快速复位' if nav_result == 'fell_below' else '寻路超时'
+                    self.log_info(f'{reason}（连续第 {consecutive_timeouts} 次），准备重新定位或切换目标')
                     if consecutive_timeouts >= 2:
+                        if cur_monster and start_xyz is not None:
+                            blacklist.add(cur_monster, start_xyz, reason=str(nav_result))
+                            self.info_set('今日黑名单数', blacklist.count())
+                            self.log_info(f'已将不可达起点 {start_xyz} 记入「{cur_monster}」今日黑名单')
                         if monster_idx < len(monsters):
                             skipped_name = monsters[monster_idx]
                             if skipped_name not in skipped_monsters:
