@@ -1,7 +1,8 @@
 .venv
 onnxocr/
 ok_tasks/
-ok_import/
+ok_import/*
+!ok_import/local_workshop_entry/
 updates/
 working/
 update/
@@ -17,7 +18,8 @@ issue*.json
 *.py[cod]
 *$py.class
 # Local account configuration and execution history (may contain private data).
-configs/
+configs/*
+!configs/custom_teams/
 paddle_model/
 md5.txt
 update.bat

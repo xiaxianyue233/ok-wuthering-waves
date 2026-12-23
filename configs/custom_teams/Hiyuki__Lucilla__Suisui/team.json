@@ -1,0 +1,8 @@
+{
+  "name": "绯洛穗·内置优化",
+  "description": "基于 OK-WW 内置轮切。穗穗保留内置回路逻辑，满协奏时优先给解放冷却较短的洛瑟菈。洛瑟菈沿用内置充能与变身重击，确认出手后才进入后段。绯雪按内置技能状态输出，归刃确认后再切人。",
+  "author": "Aemeath",
+  "version": "1.0.0",
+  "team": "Hiyuki, Lucilla, Suisui",
+  "code_mode": "import"
+}

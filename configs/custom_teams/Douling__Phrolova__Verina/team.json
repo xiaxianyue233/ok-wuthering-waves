@@ -1,0 +1,8 @@
+{
+  "name": "弗卜维_施法时序",
+  "description": "卜灵、弗洛洛、维里奈固定启动与循环轴；基于24 FPS目标视频手动时间线完成1.2.0时序调整；处决 F 插在 phase 7 与 phase 14 的固定位置（循环第一轮不打），待实机复测。",
+  "author": "Codex",
+  "version": "1.2.0",
+  "team": "Buling, Phrolova, Verina",
+  "code_mode": "import"
+}

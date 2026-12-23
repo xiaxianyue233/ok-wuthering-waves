@@ -1,0 +1,8 @@
+{
+  "name": "Chisa_Suisui_Yangyang:_Xuanling",
+  "description": "秧千穗2羽1苍4R轴\n样本：01秧秧01千咲00穗穗（精5奇幻）\n共效：秧秧145 千咲139 穗穗270 实际效率不需要这么高，达到标准练度即可\n位置：一号位穗穗 二号位千咲 三号位秧秧\n实机已跑通，演示视频可以查看B站，与作者ID同名\n建议游戏环境在不开启游戏内插帧（可以开N卡插帧）的情况下，稳定在60帧及以上，且网络环境稳定。",
+  "author": "楽山",
+  "version": "2.0.0",
+  "team": "Chisa, Suisui, Yangyang: Xuanling",
+  "code_mode": "import"
+}

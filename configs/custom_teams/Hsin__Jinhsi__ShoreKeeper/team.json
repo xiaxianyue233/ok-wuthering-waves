@@ -1,0 +1,8 @@
+{
+  "name": "Hsin_Jinhsi_Shorekeeper",
+  "description": "心汐守轴，120共效心已跑通，今汐全程不开大招无共效需求，也不要手动开启大招，大招问题等待后续优化。轴参考B站@一只迷茫的猪基础上做出改动。后续可能会继续优化轴长问题，争取压进30秒",
+  "author": "阿瞎",
+  "version": "1.0.21",
+  "team": "Hsin, Jinhsi, Shorekeeper",
+  "code_mode": "import"
+}
