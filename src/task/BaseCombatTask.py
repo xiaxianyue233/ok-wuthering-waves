@@ -7,12 +7,18 @@ import numpy as np
 
 from ok import Logger
 from ok import safe_get
+from src.combat.InputPacing import CombatInputPacing, switch_retry_interval
 from src import text_white_color
-from src.char import BaseChar
-from src.char.BaseChar import SwitchPriority, dot_color  # noqa
-from src.char.CharFactory import get_char_by_pos
-from src.combat.CombatCheck import CombatCheck
-from src.task.BaseWWTask import isolate_white_text_to_black, isolate_dim_text_to_black, binarize_for_matching
+from src.char.BaseChar import BaseChar, SwitchPriority, dot_color
+from src.char.CharFactory import apply_team_char_classes, get_char_by_pos
+from src.combat.CombatCheck import (
+    CombatCheck,
+    CLOUD_RETARGET_INTERVAL,
+    CLOUD_RETARGET_SETTLE,
+    RETARGET_CLICK_INTERVAL,
+    RETARGET_SETTLE,
+)
+from src.task.BaseWWTask import BaseWWTask, isolate_white_text_to_black, isolate_dim_text_to_black, binarize_for_matching
 
 logger = Logger.get_logger(__name__)
 cd_regex = re.compile(r'\d{1,2}\.\d')
@@ -33,6 +39,36 @@ class CharRevivedException(CharDeadException):
     pass
 
 
+class RotationHandoffFailed(Exception):
+    """Return control to the combat loop after an unconfirmed handoff."""
+
+
+class WorkshopRotationStalled(BaseException):
+    """Unwind a cooperative workshop loop even if it catches ordinary exceptions."""
+
+
+class WorkshopCombatEnded(BaseException):
+    """Unwind a workshop rotation loop when combat has ended mid-macro."""
+
+
+WORKSHOP_FIELD_TIMEOUT = 24
+WORKSHOP_STALL_SAMPLE_INTERVAL = 0.5
+WORKSHOP_NO_ENEMY_TIMEOUT = 3.5
+WORKSHOP_HUD_LOST_TIMEOUT = 12.0
+ABYSS_WAVE_WAIT_TIMEOUT = 10.0
+ABYSS_TIMER_RECHECK_INTERVAL = 0.6
+REVIVE_ITEM_DEFAULT_COOLDOWN = 60.0
+REVIVE_TOAST_COOLDOWN_RE = re.compile(
+    r'(?:冷却|冷卻|cooldown)[^\d]{0,12}(\d+)\s*(?:秒|s)|(\d+)\s*(?:秒|s)[^\n]{0,10}(?:后再使用|後再使用|cooldown)',
+    re.IGNORECASE,
+)
+REVIVE_TOAST_COOLDOWN_FALLBACK_RE = re.compile(r'冷却|冷卻|cooldown', re.IGNORECASE)
+REVIVE_TOAST_UNAVAILABLE_RE = re.compile(
+    r'无法使用|無法使用|不可使用|不能使用|没有可用|沒有可用|cannot\s+use|no\s+reviv|unable\s+to\s+use',
+    re.IGNORECASE,
+)
+
+
 mismatched_names = {
     "Douling": "Buling",
     "Xigelika": "Sigrika",
@@ -47,6 +83,7 @@ mismatched_names = {
 
 class BaseCombatTask(CombatCheck):
     owns_switch_healer_config = False
+    owns_revive_item_config = False
     """基础战斗任务类，封装了游戏"鸣潮"中角色自动化操作的通用逻辑。"""
     CD_OCR_REFERENCE_ASPECT_RATIO = 16 / 9
     CD_OCR_SLOTS = (
@@ -69,6 +106,16 @@ class BaseCombatTask(CombatCheck):
         self.char_texts = ['char_1_text', 'char_2_text', 'char_3_text']  # 角色文本标识符列表
         self.mouse_pos = None  # 当前鼠标位置
         self.combat_start = 0  # 战斗开始时间戳
+        self._team_confirmed_at = None
+        self._workshop_no_switch_turns = 0
+        self._workshop_watch = None
+        self._workshop_no_enemy_since = None
+        self._workshop_hud_lost_since = None
+        self._in_workshop_watch_check = False
+        self._builtin_rotation_pending = False
+        self._use_builtin_rotation = False
+        self._unconfirmed_switch = None
+        self._rotation_pacing = CombatInputPacing(lambda seconds: self.executor.sleep(seconds))
         self._abyss_force_combat_until = 0
         self._abyss_combat_active = False
         self._abyss_timer_checked_at = 0
@@ -79,6 +126,12 @@ class BaseCombatTask(CombatCheck):
         self.use_liberation = True
         # 由副本恢复循环维护: 本轮从信标直接进本时, 退本即回到信标并自动回血
         self.realm_entry_at_heal_point = False
+        # 复苏道具冷却在游戏内跨战斗持续生效, 不随 do_reset_to_false 清零
+        self._revive_item_cooldown_until = 0.0
+        self._revive_disabled_for_combat = False
+        self._revive_attempt_blocked_until = 0.0
+        self._revive_no_popup_failures = 0
+        self._known_dead_slots = set()
 
     def reset_combat_state(self, reason='combat reset'):
         self.reset_to_false(reason)
@@ -249,6 +302,234 @@ class BaseCombatTask(CombatCheck):
         else:
             return 0
 
+    def use_revive_item_enabled(self):
+        return bool(self.owns_revive_item_config and self.config.get('Use Revive Item', False))
+
+    def can_try_revive_item(self):
+        if not self.use_revive_item_enabled() or self._revive_disabled_for_combat or self.in_liberation:
+            return False
+        now = time.monotonic()
+        return now >= self._revive_item_cooldown_until and now >= self._revive_attempt_blocked_until
+
+    def is_slot_dead(self, index):
+        """通过离场角色头像灰度化 + 头像下方空血条判定指定槽位是否阵亡。"""
+        if self.frame is None or index is None or index < 0:
+            return False
+        visible, active_slot, count = self.in_team()
+        if not visible or index == active_slot or index >= count:
+            return False
+        box = self.get_box_by_name(f'box_char_{index + 1}')
+        if box is None:
+            return False
+        h_frame, w_frame = self.frame.shape[:2]
+        x1 = max(0, int(box.x))
+        y1 = max(0, int(box.y))
+        x2 = min(w_frame, int(box.x + box.width))
+        y2 = min(h_frame, int(box.y + box.height))
+        if x2 <= x1 + 4 or y2 <= y1 + 4:
+            return False
+        crop = self.frame[y1:y2, x1:x2]
+        ch, cw = crop.shape[:2]
+        yy, xx = np.ogrid[:ch, :cw]
+        radius = min(cw, ch) * 0.36
+        mask = (xx - cw / 2) ** 2 + (yy - ch / 2) ** 2 <= radius ** 2
+        if not np.any(mask):
+            return False
+        bgr = crop[mask].astype(np.int16)
+        chroma = bgr.max(axis=1) - bgr.min(axis=1)
+        if float(chroma.mean()) >= 2.2 or float(np.percentile(chroma, 90)) >= 6.0:
+            return False
+        hp_y1 = max(0, y2)
+        hp_y2 = min(h_frame, y2 + max(4, int(h_frame * 0.005)))
+        hp_x1 = max(0, x1 + max(2, int(box.width * 0.05)))
+        hp_x2 = min(w_frame, x2 - max(2, int(box.width * 0.05)))
+        if hp_y2 <= hp_y1 or hp_x2 <= hp_x1:
+            return False
+        hp_band = self.frame[hp_y1:hp_y2, hp_x1:hp_x2]
+        max_row_bright = float((hp_band.max(axis=2) > 170).mean(axis=1).max())
+        dead = max_row_bright < 0.02
+        if dead:
+            self._known_dead_slots.add(index)
+        return dead
+
+    def is_slot_known_dead(self, index):
+        """判断槽位当前是否阵亡（结合实时视觉检测与本场战斗已知阵亡缓存，防止满协奏光圈等特效遮挡误判）。"""
+        if index is None or index < 0:
+            return False
+        visible, active_slot, count = self.in_team()
+        if visible and active_slot == index:
+            self._known_dead_slots.discard(index)
+            return False
+        if self.is_slot_dead(index):
+            return True
+        if index in self._known_dead_slots:
+            # 只有明确看到彩色头像且非纯灰时才解除已知阵亡状态（如外部手动复活）
+            if visible and index < count and self.frame is not None:
+                box = self.get_box_by_name(f'box_char_{index + 1}')
+                if box is not None:
+                    h_frame, w_frame = self.frame.shape[:2]
+                    x1, y1 = max(0, int(box.x)), max(0, int(box.y))
+                    x2, y2 = min(w_frame, int(box.x + box.width)), min(h_frame, int(box.y + box.height))
+                    hp_y1, hp_y2 = max(0, y2), min(h_frame, y2 + max(4, int(h_frame * 0.005)))
+                    hp_x1 = max(0, x1 + max(2, int(box.width * 0.05)))
+                    hp_x2 = min(w_frame, x2 - max(2, int(box.width * 0.05)))
+                    if hp_y2 > hp_y1 and hp_x2 > hp_x1:
+                        hp_band = self.frame[hp_y1:hp_y2, hp_x1:hp_x2]
+                        if float((hp_band.max(axis=2) > 170).mean(axis=1).max()) >= 0.05:
+                            self._known_dead_slots.discard(index)
+                            return False
+            return True
+        return False
+
+    def find_revive_item_popup(self):
+        return self.find_one('revive_confirm_hcenter_vcenter', threshold=0.8)
+
+    def _check_revive_toast_cooldown(self):
+        """检查顶部提示条是否处于复苏道具冷却中或当前模式不可用。"""
+        texts = self.ocr(box=self.box_of_screen(0.25, 0.14, 0.75, 0.26), name='revive_toast')
+        combined = ' '.join(t.name for t in texts if getattr(t, 'name', None))
+        if not combined:
+            return None
+        if match := REVIVE_TOAST_COOLDOWN_RE.search(combined):
+            secs = int(match.group(1) or match.group(2))
+            self._revive_item_cooldown_until = time.monotonic() + max(1, secs)
+            logger.info(f'Revive item on cooldown for {secs}s ({combined})')
+            return 'cooldown'
+        if REVIVE_TOAST_COOLDOWN_FALLBACK_RE.search(combined):
+            self._revive_item_cooldown_until = time.monotonic() + 10.0
+            logger.info(f'Revive item on cooldown ({combined})')
+            return 'cooldown'
+        if REVIVE_TOAST_UNAVAILABLE_RE.search(combined):
+            self._revive_disabled_for_combat = True
+            logger.info(f'Revive item unavailable in current combat ({combined})')
+            return 'unavailable'
+        return None
+
+    def _close_revive_item_popup(self):
+        """关闭“选择复苏物品”弹窗（优先点弹窗右上角关闭按钮，再回退通用关弹窗）。"""
+        self.click_relative(0.803, 0.194, after_sleep=0.3)
+        self.next_frame()
+        if self.in_team()[0] or not self.find_revive_item_popup():
+            return True
+        return self.close_revive_popup()
+
+    def confirm_revive_item_popup(self, confirm_box=None, target_slot=None):
+        """点击“选择复苏物品”弹窗的确认按钮，使用默认选中的复苏道具复活角色。"""
+        if confirm_box is None:
+            confirm_box = self.find_revive_item_popup()
+        if confirm_box is None:
+            return False
+        previous_skip = self.skip_combat_check
+        self.skip_combat_check = True
+        try:
+            click_x = confirm_box.x - confirm_box.width * 0.8
+            click_y = confirm_box.y + confirm_box.height * 0.5
+            self.click(click_x, click_y, move_back=True)
+            t0 = time.monotonic()
+            retried = False
+            while time.monotonic() - t0 < 2.0:
+                self.next_frame()
+                if self.in_team()[0]:
+                    self._revive_item_cooldown_until = time.monotonic() + REVIVE_ITEM_DEFAULT_COOLDOWN
+                    self._revive_no_popup_failures = 0
+                    self._revive_attempt_blocked_until = 0.0
+                    self._workshop_no_enemy_since = None
+                    self._workshop_hud_lost_since = None
+                    if target_slot is not None:
+                        self._known_dead_slots.discard(target_slot)
+                    else:
+                        self._known_dead_slots.clear()
+                    self.info['Revive Item Used'] = self.info.get('Revive Item Used', 0) + 1
+                    self.info_set('Revive', 'Item Used')
+                    self.log_info(self.tr('Revived fallen character with item'))
+                    # 等待约 0.25s 过渡帧，避免刚复活瞬间 0.2s 切人 CD 吞键
+                    self.sleep(0.25)
+                    self.next_frame()
+                    return True
+                if not retried and time.monotonic() - t0 >= 0.8:
+                    retry_box = self.find_revive_item_popup()
+                    if retry_box is not None:
+                        retried = True
+                        self.click(retry_box.x - retry_box.width * 0.8,
+                                   retry_box.y + retry_box.height * 0.5, move_back=True)
+                self.sleep(0.05)
+            logger.warning('confirm_revive_item_popup: popup did not close, dismissing and disabling for combat')
+            self._close_revive_item_popup()
+            self._revive_disabled_for_combat = True
+            return False
+        finally:
+            self.skip_combat_check = previous_skip
+
+    def _prioritize_dead_slots(self, dead_slots, active_slot, count):
+        has_alive_healer = any(
+            char is not None and char.is_healer and char.index != -1
+            and char.index < count and char.index not in dead_slots
+            for char in self.chars
+        )
+
+        def sort_key(slot):
+            char = safe_get(self.chars, slot)
+            if char is None:
+                return (3, slot)
+            if not has_alive_healer and char.is_healer:
+                return (0, slot)
+            if char.is_main_dps:
+                return (1, slot)
+            if char.is_sub_dps:
+                return (2, slot)
+            return (3, slot)
+
+        return sorted(dead_slots, key=sort_key)
+
+    def try_revive_dead_chars(self, slot_index=None):
+        """检测到阵亡队友且复苏道具就绪时，切向该槽位并确认使用复苏道具。"""
+        if not self.use_revive_item_enabled():
+            return False
+        if confirm := self.find_revive_item_popup():
+            return self.confirm_revive_item_popup(confirm)
+        if not self.can_try_revive_item():
+            return False
+        visible, active_slot, count = self.in_team()
+        if not visible or count < 2:
+            return False
+        if slot_index is not None:
+            if not (0 <= slot_index < count and slot_index != active_slot and self.is_slot_known_dead(slot_index)):
+                return False
+            dead_slots = [slot_index]
+        else:
+            dead_slots = [i for i in range(count) if i != active_slot and self.is_slot_known_dead(i)]
+            if not dead_slots:
+                return False
+            dead_slots = self._prioritize_dead_slots(dead_slots, active_slot, count)
+
+        target_slot = dead_slots[0]
+        previous_skip = self.skip_combat_check
+        self.skip_combat_check = True
+        try:
+            logger.info(f'Detected fallen character in slot {target_slot + 1}, attempting item revive')
+            self.send_key(str(target_slot + 1))
+            t0 = time.monotonic()
+            while time.monotonic() - t0 < 0.9:
+                self.next_frame()
+                if confirm := self.find_revive_item_popup():
+                    return self.confirm_revive_item_popup(confirm, target_slot=target_slot)
+                if self._combat_team_slot() == target_slot:
+                    # 实际成功切入，说明该槽位并非阵亡
+                    self._known_dead_slots.discard(target_slot)
+                    return False
+                self.sleep(0.05)
+            toast = self._check_revive_toast_cooldown()
+            if toast in ('cooldown', 'unavailable'):
+                return False
+            self._revive_no_popup_failures += 1
+            self._revive_attempt_blocked_until = time.monotonic() + 3.0
+            if self._revive_no_popup_failures >= 2:
+                self._revive_disabled_for_combat = True
+                logger.info('Revive item popup did not appear repeatedly; disabling item revive for this combat')
+            return False
+        finally:
+            self.skip_combat_check = previous_skip
+
     def close_revive_popup(self):
         """关闭角色死亡弹窗。
 
@@ -302,7 +583,7 @@ class BaseCombatTask(CombatCheck):
 
         不再依赖已被移除的 go_to_tower。改用 F2 图鉴搜索对应语言的目标名称后点"探测"，
         游戏会把地图定位到固定位置，从该位置寻找传送点回血，结果稳定可复现。
-        每次打开图鉴只点一次"探测"，未确认地图打开时，从大世界重新打开图鉴再试一次。
+        前提：调用前已回到大世界 (副本内死亡需先退本)。
         """
         for _ in range(2):
             # The party HUD can remain visible inside a timed instance during revival.
@@ -385,8 +666,10 @@ class BaseCombatTask(CombatCheck):
         """
         exception_type = None
         logger.info(message)
-        if self.wait_feature('revive_confirm_hcenter_vcenter', threshold=0.8, time_out=2):
+        if confirm := self.wait_feature('revive_confirm_hcenter_vcenter', threshold=0.8, time_out=2):
             self.log_info(self.tr('raise_not_in_combat char dead'))
+            if self.use_revive_item_enabled() and self.confirm_revive_item_popup(confirm):
+                raise CharRevivedException(message)
             if self.reset_to_false(reason=message):
                 logger.error(f'reset to false failed: {message}')
             from src.task.AutoCombatTask import AutoCombatTask
@@ -403,22 +686,114 @@ class BaseCombatTask(CombatCheck):
         raise exception_type(message)
 
     def do_reset_to_false(self):
+        self._workshop_no_switch_turns = 0
+        self._builtin_rotation_pending = False
+        self._use_builtin_rotation = False
+        self._unconfirmed_switch = None
         self.scene.reset_abyss_start()
         self._abyss_force_combat_until = 0
         self._abyss_combat_active = False
         self._abyss_timer_checked_at = 0
         self._abyss_timer_value = None
+        self._revive_disabled_for_combat = False
+        self._revive_attempt_blocked_until = 0.0
+        self._revive_no_popup_failures = 0
+        self._known_dead_slots.clear()
         return super().do_reset_to_false()
+
+    def _record_retarget_wait(self, wall_start, elapsed):
+        super()._record_retarget_wait(wall_start, elapsed)
+        if elapsed >= 0.3:
+            self.add_freeze_duration(wall_start, elapsed)
+            self._workshop_hud_lost_since = None
+            self._workshop_no_enemy_since = None
+            if self._workshop_watch is not None:
+                stable_slot, previous_slot, switched_at, sample_after = self._workshop_watch
+                now = time.monotonic()
+                self._workshop_watch = (
+                    stable_slot,
+                    previous_slot,
+                    switched_at + elapsed,
+                    min(sample_after, now + WORKSHOP_STALL_SAMPLE_INTERVAL),
+                )
+
+    def _has_active_timed_challenge(self, force=False):
+        if not self.in_team()[0] or self.in_world():
+            return None
+        remaining = self.get_abyss_remaining_time(force=force)
+        if remaining is not None and remaining > 0:
+            return remaining
+        return None
+
+    def on_retarget_failed(self):
+        """计时挑战（海墟/深塔/矩阵）转波次期间防误脱战，并持续等待下一波刷新后重新锁定。"""
+        remaining = self._has_active_timed_challenge(force=True)
+        if remaining is None:
+            if getattr(self, '_abyss_combat_active', False) and self.in_team()[0] and not self.in_world():
+                # 已确认在计时挑战中时，隔 0.35s 复核一次倒计时以防单帧特效遮挡
+                super(BaseWWTask, self).sleep(0.35)
+                self.next_frame()
+                remaining = self._has_active_timed_challenge(force=True)
+            if remaining is None:
+                return False
+
+        self._abyss_combat_active = True
+        wait_start_wall = time.time()
+        wait_start_mono = time.monotonic()
+        last_timer_check = wait_start_mono
+        timer_misses = 0
+        is_browser = self.is_browser()
+        interval = CLOUD_RETARGET_INTERVAL if is_browser else RETARGET_CLICK_INTERVAL
+        settle = CLOUD_RETARGET_SETTLE if is_browser else RETARGET_SETTLE
+        logger.info(
+            f'Timed challenge active (remaining={remaining:.1f}s), '
+            f'waiting for next wave to spawn and lock'
+        )
+        try:
+            while time.monotonic() - wait_start_mono < ABYSS_WAVE_WAIT_TIMEOUT:
+                if not self.in_team()[0]:
+                    super(BaseWWTask, self).sleep(0.25)
+                    self.next_frame()
+                    if not self.in_team()[0]:
+                        logger.info('Left team HUD during timed wave wait, exiting combat')
+                        return False
+                if self.middle_click(interval=interval):
+                    left = ABYSS_WAVE_WAIT_TIMEOUT - (time.monotonic() - wait_start_mono)
+                    if left > 0:
+                        super(BaseWWTask, self).sleep(min(settle, left))
+                self.next_frame()
+                if self.target_visible():
+                    waited = time.monotonic() - wait_start_mono
+                    logger.info(f'Next wave locked after +{waited:.2f}s (remaining={remaining:.1f}s)')
+                    return True
+                now = time.monotonic()
+                if now - last_timer_check >= ABYSS_TIMER_RECHECK_INTERVAL:
+                    last_timer_check = now
+                    checked = self._has_active_timed_challenge(force=True)
+                    if checked is not None:
+                        remaining = checked
+                        timer_misses = 0
+                    else:
+                        timer_misses += 1
+                        if timer_misses >= 2:
+                            logger.info('Timed challenge countdown ended during wave wait, exiting combat')
+                            return False
+            checked = self._has_active_timed_challenge(force=True)
+            if checked is not None:
+                logger.info(
+                    f'Timed challenge wave wait reached {ABYSS_WAVE_WAIT_TIMEOUT:.0f}s cap '
+                    f'(remaining={checked:.1f}s), staying in combat'
+                )
+                return True
+            return False
+        finally:
+            waited = time.monotonic() - wait_start_mono
+            if waited >= 0.3:
+                self._record_retarget_wait(wait_start_wall, waited)
 
     def do_check_in_combat(self, target):
         if time.monotonic() < self._abyss_force_combat_until:
             return True
-        # A lost lock-on during an Abyss phase is not the end of the challenge.
-        # Require actual timer OCR instead of trusting white HUD pixels.
-        if getattr(self, '_abyss_combat_active', False) and self.in_team()[0]:
-            remaining = self.get_abyss_remaining_time()
-            if remaining is not None and remaining > 0:
-                return self.scene.set_in_combat()
         return super().do_check_in_combat(target)
 
     def get_abyss_remaining_time(self, force=False):
@@ -629,7 +1004,7 @@ class BaseCombatTask(CombatCheck):
         try:
             while self.in_combat():
                 logger.debug(f'combat_once loop {self.chars}')
-                self.get_current_char().perform()
+                self.perform_current_char()
             revive_popup = 'revive_confirm_hcenter_vcenter'
             if self.find_one(revive_popup, threshold=0.8) and not self.in_team()[0]:
                 self.next_frame()
@@ -797,6 +1172,12 @@ class BaseCombatTask(CombatCheck):
             char for char in self.chars
             if char is not None and char != current_char
         ]
+        if self.owns_revive_item_config and candidates:
+            can_revive = self.can_try_revive_item()
+            candidates = [
+                char for char in candidates
+                if not self.is_slot_known_dead(char.index) or can_revive
+            ]
         if not candidates:
             return current_char
 
@@ -812,6 +1193,13 @@ class BaseCombatTask(CombatCheck):
             self._log_switch_candidate(char, switch_priority)
             if switch_priority > SwitchPriority.NO:
                 prioritized_candidates.append((switch_priority, char))
+
+        failed = getattr(self, '_unconfirmed_switch', None)
+        if failed is not None and failed[0] == current_char.index:
+            alternatives = [(priority, char) for priority, char in prioritized_candidates
+                            if char.index != failed[1]]
+            if alternatives:
+                prioritized_candidates = alternatives
 
         if not prioritized_candidates:
             if locked_healers and (not current_char.is_healer or has_intro):
@@ -860,6 +1248,221 @@ class BaseCombatTask(CombatCheck):
         switch_to.has_intro = has_intro
         switch_to.has_sub_dps_intro = has_intro and current_char.is_sub_dps
 
+    def perform_current_char(self):
+        if self.use_revive_item_enabled() and self.try_revive_dead_chars():
+            self.next_frame()
+        current = self.get_current_char()
+        slot = self._combat_team_slot()
+        if self._builtin_rotation_pending:
+            frame = self.next_frame()
+            if frame is not None and slot is not None and slot == self._combat_team_slot():
+                retain_intro = current is not None and current.index == slot
+                apply_team_char_classes(self, self.chars, builtin_only=True)
+                for char in self.chars:
+                    if char is not None:
+                        char.is_current_char = char.index == slot
+                        if not (retain_intro and char.is_current_char):
+                            char.has_intro = char.has_sub_dps_intro = False
+                self._builtin_rotation_pending = False
+            return
+        if slot is None or current is None or slot != current.index:
+            # A manual switch or a missing number during a transition can leave the
+            # cached character behind. Skip input until the HUD agrees on the slot.
+            self.next_frame()
+            if slot is not None and slot == self._combat_team_slot():
+                self._workshop_no_switch_turns = 0
+                self.load_chars()
+            return
+        workshop = not self._use_builtin_rotation and any(
+            getattr(char, '_workshop_rotation', False) for char in self.chars)
+        if workshop:
+            now = time.monotonic()
+            self._workshop_watch = (slot, slot, now, now + WORKSHOP_STALL_SAMPLE_INTERVAL)
+            self._workshop_no_enemy_since = None
+            self._workshop_hud_lost_since = None
+        try:
+            with self._rotation_pacing.active():
+                current.perform()
+        except WorkshopCombatEnded as exc:
+            self._workshop_watch = None
+            self._workshop_no_enemy_since = None
+            self._workshop_hud_lost_since = None
+            self.in_liberation = False
+            self.skip_combat_check = False
+            self.mouse_up()
+            self.send_key_up(self.get_resonance_key())
+            self.send_key_up(self.get_liberation_key())
+            # 退出前做一次短重锁复核，避免敌人刚好绕到镜头后方或计时挑战转波次导致误脱战
+            if self.in_team()[0] and (
+                    self.has_target(allow_bear_fix=False) or self.check_health_bar()
+                    or self.target_enemy(wait=True, time_out=1.2)
+                    or self._has_active_timed_challenge(force=True) is not None):
+                logger.info(f'Workshop combat watchdog ({exc}): enemy re-locked or timed challenge active, continuing combat')
+                return
+            logger.info(f'Workshop rotation stopped: {exc}')
+            self.reset_to_false(reason=str(exc) or 'workshop combat ended')
+            raise NotInCombatException(str(exc) or 'workshop combat ended')
+        except WorkshopRotationStalled:
+            self.fall_back_to_builtin_rotation('field time exceeded without a confirmed switch')
+        except RotationHandoffFailed as exc:
+            if workshop:
+                self.fall_back_to_builtin_rotation(str(exc) or 'workshop handoff unconfirmed')
+            else:
+                self.next_frame()
+        else:
+            if workshop and not self._use_builtin_rotation:
+                confirmed_slot = self._combat_team_slot()
+                no_handoff = confirmed_slot == slot and self._workshop_watch[2] == now
+                self._workshop_no_switch_turns = self._workshop_no_switch_turns + 1 if no_handoff else 0
+                if self._workshop_no_switch_turns >= 2:
+                    self.fall_back_to_builtin_rotation('two workshop turns ended without switching')
+        finally:
+            self._workshop_watch = None
+            self._workshop_no_enemy_since = None
+            self._workshop_hud_lost_since = None
+
+    def _check_workshop_combat_alive(self, slot, now):
+        """工坊长宏期间（通常 skip_combat_check=True）周期性监测战斗是否已结束。"""
+        if slot is None:
+            self._workshop_no_enemy_since = None
+            if self.in_liberation or self.find_revive_item_popup():
+                self._workshop_hud_lost_since = None
+                return
+            if self._workshop_hud_lost_since is None:
+                self._workshop_hud_lost_since = now
+            elif now - self._workshop_hud_lost_since >= WORKSHOP_HUD_LOST_TIMEOUT:
+                elapsed = now - self._workshop_hud_lost_since
+                raise WorkshopCombatEnded(f'HUD hidden for {elapsed:.1f}s during workshop rotation')
+            return
+
+        self._workshop_hud_lost_since = None
+        if now < self._abyss_force_combat_until:
+            self._workshop_no_enemy_since = None
+            return
+        if self.has_target(allow_bear_fix=False) or self.check_health_bar():
+            self._workshop_no_enemy_since = None
+            return
+        if self._workshop_no_enemy_since is None:
+            self._workshop_no_enemy_since = now
+            return
+        elapsed = now - self._workshop_no_enemy_since
+        if elapsed >= 1.0:
+            # 仅在连续 1s 无锁定/无血条时才读顶部倒计时（深塔/全息转波次保护，平时零 OCR 开销）
+            remaining = self.get_abyss_remaining_time()
+            if remaining is not None and remaining > 0:
+                self._workshop_no_enemy_since = None
+                return
+        if elapsed >= WORKSHOP_NO_ENEMY_TIMEOUT:
+            raise WorkshopCombatEnded(f'no enemy detected for {elapsed:.1f}s during workshop rotation')
+
+    def next_frame(self):
+        frame = super().next_frame()
+        if frame is not None and self._workshop_watch is not None and not self._in_workshop_watch_check:
+            stable_slot, previous_slot, switched_at, sample_after = self._workshop_watch
+            now = time.monotonic()
+            if now >= sample_after:
+                self._in_workshop_watch_check = True
+                try:
+                    slot = self._combat_team_slot()
+                    if slot is not None and slot == previous_slot and slot != stable_slot:
+                        stable_slot, switched_at = slot, now
+                    if now - switched_at >= WORKSHOP_FIELD_TIMEOUT:
+                        raise WorkshopRotationStalled
+                    self._workshop_watch = (stable_slot, slot, switched_at, now + WORKSHOP_STALL_SAMPLE_INTERVAL)
+                    self._check_workshop_combat_alive(slot, now)
+                finally:
+                    self._in_workshop_watch_check = False
+        return frame
+
+    def fall_back_to_builtin_rotation(self, reason):
+        logger.warning(f'Workshop rotation ended early ({reason}). Using built-in rotation for this battle.')
+        self._workshop_watch = None
+        self._use_builtin_rotation = True
+        self._builtin_rotation_pending = True
+        self._workshop_no_switch_turns = 0
+        self.in_liberation = False
+        self.skip_combat_check = False
+        self.mouse_up()
+        self.send_key_up(self.get_resonance_key())
+        self.send_key_up(self.get_liberation_key())
+
+    def abort_rotation(self, reason=''):
+        raise RotationHandoffFailed(reason)
+
+    def is_retrying_switch(self, char):
+        failed = self._unconfirmed_switch
+        return failed is not None and failed[0] == char.index
+
+    def _combat_team_slot(self):
+        visible, slot, count = self.in_team()
+        if visible and count == len(self.chars) and 0 <= slot < count:
+            return slot
+        return None
+
+    def request_rotation_switch(self, source, target, time_out, down_time=0.04):
+        """Send a direct switch for a team rotation and wait for a stable arrival."""
+        arrived, _ = self.try_rotation_switch(source, target, time_out, down_time)
+        return arrived
+
+    def try_rotation_switch(self, source, target, time_out, down_time=0.04):
+        """Return both stable arrival and whether a switch key was sent."""
+        if (source is None or target is None
+                or safe_get(self.chars, source.index) is not source
+                or safe_get(self.chars, target.index) is not target):
+            return False, False
+        if (self.owns_revive_item_config and target is not source
+                and self.is_slot_known_dead(target.index) and not self.can_try_revive_item()):
+            return False, False
+        deadline = time.monotonic() + time_out
+        next_attempt = time.monotonic()
+        attempts = 0
+        sent = False
+        toast_checked = False
+        previous_slot = None
+        mornye_handoff = getattr(source, 'char_name', None) == 'char_moning'
+        while time.monotonic() < deadline:
+            slot = self._combat_team_slot()
+            if sent and slot is None and self.use_revive_item_enabled():
+                if confirm := self.find_revive_item_popup():
+                    if self.confirm_revive_item_popup(confirm, target_slot=target.index):
+                        attempts = 0
+                        next_attempt = time.monotonic()
+                        deadline = max(deadline, time.monotonic() + max(time_out, 2.0))
+                        previous_slot = None
+                        toast_checked = False
+                        if self._workshop_watch is not None:
+                            now = time.monotonic()
+                            self._workshop_watch = (
+                                self._workshop_watch[0], self._workshop_watch[1],
+                                now, now + WORKSHOP_STALL_SAMPLE_INTERVAL,
+                            )
+                        continue
+                    return False, sent
+            if slot == previous_slot:
+                if slot == target.index:
+                    self._known_dead_slots.discard(target.index)
+                    if sent and self._workshop_watch is not None:
+                        now = time.monotonic()
+                        self._workshop_watch = (slot, slot, now, now + WORKSHOP_STALL_SAMPLE_INTERVAL)
+                    return target is source or sent, sent
+                if (sent and not toast_checked and attempts >= 1 and slot == source.index
+                        and time.monotonic() >= next_attempt - 0.05
+                        and self.owns_revive_item_config and self.is_slot_known_dead(target.index)):
+                    toast_checked = True
+                    if self._check_revive_toast_cooldown() in ('cooldown', 'unavailable'):
+                        self._known_dead_slots.add(target.index)
+                        return False, sent
+                if slot == source.index and attempts < 3 and time.monotonic() >= next_attempt:
+                    attempts += 1
+                    sent = self.send_key(target.index + 1, down_time=down_time) or sent
+                    next_attempt = time.monotonic() + switch_retry_interval()
+                    if mornye_handoff and attempts == 2:
+                        # Keep one retry after aerial recovery even when the air indicator is hidden.
+                        next_attempt = max(next_attempt, deadline - 1.5)
+            previous_slot = slot
+            self.next_frame()
+        return False, sent
+
     def switch_next_char(self, current_char, post_action=None, free_intro=False, target_low_con=False):
         """切换到下一个最优角色。
 
@@ -869,6 +1472,10 @@ class BaseCombatTask(CombatCheck):
             free_intro (bool, optional): 是否强制认为拥有入场技 (通常在协奏值满时)。默认为 False。
             target_low_con (bool, optional): 是否优先切换到协奏值较低的角色。默认为 False。
         """
+        active_char = self.get_current_char()
+        if active_char is not None and active_char is not current_char:
+            logger.debug(f'Skip stale switch from {current_char}: {active_char} is already active')
+            return
         has_intro = free_intro
         current_con = 0
         self.update_lib_portrait_icon()
@@ -887,73 +1494,39 @@ class BaseCombatTask(CombatCheck):
             logger.warning(f"{current_char} can't find next char to switch to, performing too fast add a normal attack")
             current_char.continues_normal_attack(0.2)
             return
-        self._apply_intro_flags(current_char, switch_to, has_intro)
         logger.info(
             f'switch_next_char {current_char}({current_char.char_type}) -> {switch_to}({switch_to.char_type}) '
-            f'has_intro {switch_to.has_intro} has_sub_dps_intro {switch_to.has_sub_dps_intro} '
-            f'current_con {current_con}')
+            f'has_intro {has_intro} current_con {current_con}')
         # if self.debug:
         #     self.screenshot(f'switch_next_char_{current_con}')
         from src.char.ShoreKeeper import ShoreKeeper
-        last_click = 0
-        start = time.time()
+        start = time.monotonic()
+        deadline = start + self.switch_char_time_out
+        mornye_handoff = current_char.char_name == 'char_moning'
+        next_attempt = start
+        attempts = 0
+        toast_checked = False
+        previous_slot = None
         while True:
-            in_team, current_index, _ = self.in_team()
-            already_switched = in_team and current_index == switch_to.index
-            if not already_switched and not (isinstance(switch_to, ShoreKeeper) and has_intro):
-                self.check_combat()
-            now = time.time()
-            if in_team and current_index == current_char.index:
-                self.update_lib_portrait_icon()
-                if not has_intro and current_char.is_con_full():
-                    self.sleep(0.02)
-                    if current_char.is_con_full():
-                        has_intro = True
-                        switch_to = self._choose_switch_target(current_char, has_intro,
-                                                               target_low_con=target_low_con)
-                        if not switch_to or switch_to == current_char:
-                            logger.warning(
-                                f"{current_char} can't find next char to switch to after intro "
-                                f"refresh, performing too fast add a normal attack")
-                            current_char.continues_normal_attack(0.2)
-                            return
-                        logger.info(
-                            f'switch_next_char refreshed target after intro became available: '
-                            f'{switch_to}')
-                self._apply_intro_flags(current_char, switch_to, has_intro)
-                if has_intro:
-                    current_char.f_break(check_f_on_switch=True)
-            if not already_switched:
-                if switch_to.wait_switch():
-                    self.click()
-                    self.sleep(0.1)
-                    continue
-                if now - last_click > 0.1:
-                    self.send_key(switch_to.index + 1)
-                    self.sleep(0.001)
-                    last_click = now
-                    self.log_debug('switch not detected, send click')
-                    self.click()
-                    self.sleep(0.001)
-                in_team, current_index, _ = self.in_team()
-            if not in_team:
-                logger.info(f'not in team while switching chars_{current_char}_to_{switch_to} {now - start}')
-                # if self.debug:
-                #     self.screenshot(f'not in team while switching chars_{current_char}_to_{switch_to} {now - start}')
-                # Intro animations can briefly hide the whole party HUD.
-                # Wait for it to return before deciding that combat ended.
-                if now - start > self.switch_char_time_out:
-                    self.raise_not_in_combat(
-                        f'switch too long failed chars_{current_char}_to_{switch_to}, {now - start}')
-                self.next_frame()
-                continue
-            if current_index != switch_to.index:
-                if now - start > 10:
-                    if self.debug:
-                        self.screenshot(f'switch_not_detected_{current_char}_to_{switch_to}')
-                    self.raise_not_in_combat('failed switch chars')
-            else:
+            current_index = self._combat_team_slot()
+            if attempts and current_index is None and self.use_revive_item_enabled():
+                if confirm := self.find_revive_item_popup():
+                    if self.confirm_revive_item_popup(confirm, target_slot=switch_to.index):
+                        attempts = 0
+                        next_attempt = time.monotonic()
+                        deadline = time.monotonic() + self.switch_char_time_out
+                        previous_slot = None
+                        toast_checked = False
+                        continue
+                    self.abort_rotation('revive item failed')
+            confirmed_slot = current_index if current_index == previous_slot else None
+            previous_slot = current_index
+            now = time.monotonic()
+            if attempts and confirmed_slot == switch_to.index:
+                self._known_dead_slots.discard(switch_to.index)
+                self._unconfirmed_switch = None
                 self.in_liberation = False
+                self._apply_intro_flags(current_char, switch_to, has_intro)
                 if not has_intro:
                     current_char.f_break(check_f_on_switch=True)
                 current_char.switch_out(con_full=has_intro)
@@ -965,12 +1538,53 @@ class BaseCombatTask(CombatCheck):
                     self.add_freeze_duration(current_time, switch_to.intro_motion_freeze_duration, -100)
                     current_char.last_outro_time = current_time
                 break
+            if now >= deadline:
+                if self._in_combat and self.in_combat():
+                    if attempts and confirmed_slot == current_char.index:
+                        self._unconfirmed_switch = (current_char.index, switch_to.index)
+                    logger.warning(f'Switch unconfirmed after {attempts} attempts, retrying rotation: '
+                                   f'{current_char} -> {switch_to}')
+                    self.abort_rotation()
+                self.raise_not_in_combat(f'switch not confirmed after {attempts} attempts: {current_char} -> {switch_to}')
+            # An intro can hide the HUD. Wait for a visible current role before sending another key.
+            if confirmed_slot == current_char.index:
+                if (attempts >= 1 and not toast_checked and now >= next_attempt
+                        and self.owns_revive_item_config and self.is_slot_known_dead(switch_to.index)):
+                    toast_checked = True
+                    if self._check_revive_toast_cooldown() in ('cooldown', 'unavailable'):
+                        self._known_dead_slots.add(switch_to.index)
+                        logger.info(f'Skip switching to fallen {switch_to}: revive item on cooldown/unavailable')
+                        self.abort_rotation('revive item on cooldown')
+                if not (isinstance(switch_to, ShoreKeeper) and has_intro):
+                    wait_before = self._retarget_wait_total
+                    self.check_combat()
+                    wait_delta = self._retarget_wait_total - wait_before
+                    if wait_delta > 0:
+                        deadline += wait_delta
+                        now = time.monotonic()
+                if attempts == 0:
+                    self.update_lib_portrait_icon()
+                    if not has_intro and current_char.is_con_full():
+                        has_intro = True
+                        switch_to = self._choose_switch_target(current_char, has_intro, target_low_con=target_low_con)
+                        if not switch_to or switch_to == current_char:
+                            current_char.continues_normal_attack(0.2)
+                            return
+                if attempts < 3 and now >= next_attempt and not switch_to.wait_switch():
+                    if attempts == 0 and has_intro:
+                        current_char.f_break(check_f_on_switch=True)
+                    if self.send_key(switch_to.index + 1):
+                        attempts += 1
+                    next_attempt = time.monotonic() + switch_retry_interval()
+                    if mornye_handoff and attempts == 2:
+                        # The aerial attack can still be recovering after the first two taps.
+                        next_attempt = max(next_attempt, deadline - 1.5)
             self.next_frame()
 
         if post_action:
             logger.debug(f'post_action {post_action}')
             post_action(switch_to, has_intro)
-        logger.info(f'switch_next_char end {(current_char.last_switch_time - start):.3f}s')
+        logger.info(f'switch_next_char end {time.monotonic() - start:.3f}s')
 
     def find_mouse_forte(self):
         return self.find_one('mouse_forte', horizontal_variance=0.025, vertical_variance=0.015, threshold=0.6,
@@ -1048,6 +1662,10 @@ class BaseCombatTask(CombatCheck):
         for char in self.chars:
             if char:
                 char.reset_state()
+        self._workshop_no_switch_turns = 0
+        self._builtin_rotation_pending = False
+        self._use_builtin_rotation = False
+        self._unconfirmed_switch = None
 
     def switch_healer(self):
         if self.switch_healer_enabled():
@@ -1130,7 +1748,8 @@ class BaseCombatTask(CombatCheck):
 
     def has_char(self, char_cls):
         for char in self.chars:
-            if isinstance(char, char_cls):
+            # Imported rotations can define the same character without subclassing its built-in code.
+            if isinstance(char, char_cls) or (char and char.name == char_cls.__name__):
                 return char
 
     def load_chars(self):
@@ -1141,19 +1760,56 @@ class BaseCombatTask(CombatCheck):
             return
         previous_char_identity = self._char_identity(self.chars)
         # self.log_info('load chars')
-        self.chars[0] = get_char_by_pos(self, self.get_box_by_name('box_char_1'), 0, safe_get(self.chars, 0))
-        self.chars[1] = get_char_by_pos(self, self.get_box_by_name('box_char_2'), 1, safe_get(self.chars, 1))
+        boxes = [self.get_box_by_name(f'box_char_{index + 1}') for index in range(count)]
+        chars = [get_char_by_pos(self, box, index, safe_get(self.chars, index)) for index, box in enumerate(boxes)]
+        uncertain = [char.index for char in chars if char.confidence < 0.88]
+        weak_portraits = []
+        if uncertain and any(char.confidence for char in chars):
+            self.next_frame()
+            if self.in_team() != (in_team, current_index, count):
+                return
+            for index in uncertain:
+                previous = chars[index]
+                observed = get_char_by_pos(self, boxes[index], index, None)
+                if observed.confidence < 0.88:
+                    weak_portraits.append(index)
+                if observed.char_name == previous.char_name or (not previous.confidence and observed.confidence >= 0.88):
+                    chars[index] = observed
+                else:
+                    chars[index] = BaseChar(self, index, char_name='unknown', confidence=0)
+        confirmed_recently = (self._team_confirmed_at is not None
+                              and time.monotonic() - self._team_confirmed_at < 3)
+        reused_portrait = False
+        if (self._in_combat or confirmed_recently) and weak_portraits:
+            for index in list(weak_portraits):
+                cached = safe_get(self.chars, index)
+                if (cached is not None and cached.confidence >= 0.6 and cached.char_name != 'unknown'
+                        and self.is_slot_known_dead(index)):
+                    # 阵亡角色头像灰度化导致模板置信度下降, 保留已知角色对象以免丢失配队与轮切
+                    chars[index] = cached
+                    weak_portraits.remove(index)
+                    reused_portrait = True
+        if (self._in_combat or confirmed_recently) and count == len(self.chars) == 3 and len(weak_portraits) == 1:
+            index, = weak_portraits
+            cached = self.chars[index]
+            cache_confidence = 0.88 if confirmed_recently else 0.92
+            if (cached is not None and cached.confidence >= cache_confidence
+                    and all(old is not None and new.confidence >= 0.88 and new.char_name == old.char_name
+                            for old, new in zip(self.chars, chars) if new.index != index)):
+                # An obscured portrait during a switch does not clear the known team code.
+                chars[index] = cached
+                reused_portrait = True
+        names = [char.char_name for char in chars if char.confidence]
+        self.chars = [
+            BaseChar(self, char.index, char_name='unknown', confidence=0)
+            if names.count(char.char_name) > 1 else char
+            for char in chars
+        ]
+        if not reused_portrait and count == 3:
+            self._team_confirmed_at = (time.monotonic()
+                                       if all(char.confidence >= 0.88 for char in self.chars) else None)
 
-        if count == 3:
-            new_char = get_char_by_pos(self, self.get_box_by_name('box_char_3'), 2, safe_get(self.chars, 2))
-            if len(self.chars) == 2:
-                self.chars.append(new_char)
-            else:
-                self.chars[2] = new_char
-        else:
-            if len(self.chars) == 3:
-                self.chars = self.chars[:2]
-                logger.info(f'team size changed to 2')
+        apply_team_char_classes(self, self.chars, builtin_only=self._use_builtin_rotation)
 
         for char in self.chars:
             if char is not None:

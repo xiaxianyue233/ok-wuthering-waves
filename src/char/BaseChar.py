@@ -491,16 +491,20 @@ class BaseChar:
         self._echo_available = False
         self.task.send_key(self.get_echo_key(), interval=interval, down_time=down_time, after_sleep=after_sleep)
 
-    def heavy_click_forte(self, check_fun=None):
+    def heavy_click_forte(self, check_fun=None, time_out=2, release_timeout=0):
         """ 如果回路可用, 重击点击回路直到不可用
         """
         if check_fun is None:
             check_fun = self.is_forte_full
         if check_fun():
             self.task.mouse_down()
-            success = self.task.wait_until(lambda: not check_fun(), time_out=2)
-            self.task.mouse_up()
+            try:
+                success = self.task.wait_until(lambda: not check_fun(), time_out=time_out)
+            finally:
+                self.task.mouse_up()
             self.sleep(0.05)
+            if not success and release_timeout:
+                success = self.task.wait_until(lambda: not check_fun(), time_out=release_timeout)
             return success
 
     def send_liberation_key(self, after_sleep=0, interval=-1, down_time=0.01):
@@ -601,7 +605,7 @@ class BaseChar:
         self._resonance_available = False
 
     def click_liberation(self, con_less_than=-1, send_click=False, wait_if_cd_ready=0.1,
-                         animation_min_duration=0, click_f=True):
+                         animation_min_duration=0, click_f=True, input_timeout=None):
         """尝试点击并释放共鸣解放。
 
         Args:
@@ -624,7 +628,10 @@ class BaseChar:
         last_click = 0
         clicked = False
         if not self.task.in_liberation:
+            input_deadline = None if input_timeout is None else time.monotonic() + input_timeout
             while self.liberation_available():  # clicked and still in team wait for animation
+                if input_deadline is not None and time.monotonic() >= input_deadline:
+                    return False
                 self.logger.debug(f'click_liberation liberation_available click')
                 if send_click:
                     self.click(interval=0.1)
@@ -863,7 +870,8 @@ class BaseChar:
             until_con_full (bool, optional): 是否持续攻击直到协奏值满。默认为 False。
         """
         start = time.time()
-        while time.time() - start < duration:
+        retarget_base = getattr(self.task, '_retarget_wait_total', 0.0)
+        while (time.time() - start) - (getattr(self.task, '_retarget_wait_total', 0.0) - retarget_base) < duration:
             if click_resonance_if_ready_and_return and self.resonance_available():
                 return self.click_resonance()
             if until_con_full and self.is_con_full():
@@ -1015,10 +1023,18 @@ class BaseChar:
         start = time.time()
         while time.time() - start < 6:
             in_team, current_index, count = self.task.in_team()
+            if not in_team and getattr(self.task, 'use_revive_item_enabled', lambda: False)():
+                if confirm := self.task.find_revive_item_popup():
+                    if not self.task.confirm_revive_item_popup(confirm):
+                        break
+                    continue
             if in_team and current_index != self.index:
                 for char in self.task.chars:
                     if char:
                         char.is_current_char = (char.index == current_index)
+                break
+            if (in_team and getattr(self.task, 'owns_revive_item_config', False)
+                    and self.task.is_slot_known_dead(target_index) and not self.task.can_try_revive_item()):
                 break
             else:
                 self.task.send_key(next_char)

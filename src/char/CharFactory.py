@@ -59,6 +59,7 @@ from src.char.Youhu import Youhu
 from src.char.Yuanwu import Yuanwu
 from src.char.Zani import Zani
 from src.char.Zhezhi import Zhezhi
+from src.char.CustomCharLoader import TEAM_CODE_MODE_IMPORT, get_team_code_mode, load_team_char_class, normalize_team
 
 _char_dict_raw = {
     Labels.char_anna: {'cls': Anna, 'char_type': CharType.SUB_DPS, 'ring_index': Elements.FIRE, 'buff_time': 16},
@@ -189,8 +190,8 @@ def _apply_char_config(task, char, info):
 def _find_registered_char(task, box, info):
     template_names = info['template_names']
     if len(template_names) == 1:
-        return task.find_one(template_names[0], box=box, threshold=0.6)
-    return task.find_best_match_in_box(box, template_names, threshold=0.6)
+        return task.find_one(template_names[0], box=box, threshold=0.88)
+    return task.find_best_match_in_box(box, template_names, threshold=0.88)
 
 
 def get_char_by_pos(task, box, index, old_char):
@@ -210,6 +211,7 @@ def get_char_by_pos(task, box, index, old_char):
                                                     char_type=_get_char_type(task, info),
                                                     buff_time=_get_buff_time(task, info)), info)
             _apply_char_config(task, old_char, info)
+            old_char.confidence = char.confidence
             return old_char
     if not char:
         char = task.find_best_match_in_box(box, char_names, threshold=0.6)
@@ -223,11 +225,53 @@ def get_char_by_pos(task, box, index, old_char):
                                                 char_type=_get_char_type(task, info),
                                                 buff_time=_get_buff_time(task, info)), info)
     task.log_info(task.tr('could not find char {index} {info} {highest_confidence}').format(index=index, info=info, highest_confidence=highest_confidence))
-    if old_char:
-        return old_char
     if task.debug:
         task.screenshot(f'could not find char {index}')
-    return BaseChar(task, index, char_name=name)
+    return BaseChar(task, index, char_name=name, confidence=0)
+
+
+def apply_team_char_classes(task, chars, builtin_only=False):
+    """Apply custom code only after the complete three-character team is known."""
+    infos = [char_dict.get(char.char_name) if char is not None else None for char in chars]
+    imported = False
+    if not builtin_only:
+        if len(chars) != 3 or any(info is None for info in infos):
+            return chars
+        try:
+            team = normalize_team(info['cls'] for info in infos)
+        except ValueError:
+            return chars
+        imported = get_team_code_mode(team) == TEAM_CODE_MODE_IMPORT
+    for index, (char, info) in enumerate(zip(chars, infos)):
+        if info is None:
+            continue
+        builtin_cls = info['cls']
+        desired_cls = builtin_cls if builtin_only else load_team_char_class(builtin_cls, team)
+        if type(char) is desired_cls:
+            char._workshop_rotation = imported and desired_cls is not builtin_cls
+            continue
+        replacement = desired_cls(
+            task,
+            char.index,
+            char_name=char.char_name,
+            confidence=char.confidence,
+            ring_index=char.ring_index,
+            char_type=_get_char_type(task, info) if builtin_only else char.char_type,
+            buff_time=_get_buff_time(task, info) if builtin_only else char.buff_time,
+        )
+        if builtin_only:
+            _apply_char_config(task, replacement, info)
+            # Keep observed cooldown/recent action state without copying workshop-only behavior.
+            for attr in ('last_switch_time', 'last_switch_in_time', 'last_full_con_switch_time',
+                         'last_res', 'last_echo', 'last_liberation', 'last_outro_time',
+                         'last_buff_time', 'last_perform', 'is_current_char',
+                         'has_intro', 'has_sub_dps_intro'):
+                setattr(replacement, attr, getattr(char, attr))
+        else:
+            replacement.__dict__.update(char.__dict__)
+        replacement._workshop_rotation = imported and desired_cls is not builtin_cls
+        chars[index] = replacement
+    return chars
 
 
 def is_float(s):

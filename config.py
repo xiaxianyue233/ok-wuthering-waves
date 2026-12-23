@@ -6,10 +6,9 @@ from ok import Box, ConfigOption, Icon
 from ok.util.GlobalConfig import create_basic_options
 from src.game_launcher import get_game_launch_arguments
 from src.task.process_feature import process_feature
-from src.task.redeem_codes import codes_active
 from src.task.task_icons import task_icon
 
-version = "dev"
+version = "v4.0.1-custom"
 
 
 def _find_most_recently_run_pc_exe():
@@ -297,7 +296,7 @@ config = {
     </p>
 """,
     'screenshots_folder': "screenshots",
-    'gui_title': 'OK-WW',  # Optional
+    'gui_title': 'Aemeath 助手',  # Optional
     'game_name': 'Wuthering Waves',
     # 'coco_feature_folder': get_path(__file__, 'assets/coco_feature'),  # required if using feature detection
     'log_file': 'logs/ok-ww.log',  # Optional, auto rotating every day
@@ -306,11 +305,11 @@ config = {
     'launcher_error_log_file': 'logs/launcher_error.log',
     'version': version,
     'onetime_tasks': [  # tasks to execute
-        ["src.task.RahaiBlocksTask", "RahaiBlocksTask"],
         ["src.task.DailyTask", "DailyTask"],
-        # Listed only until the hard-coded codes expire.
-        *([["src.task.RedeemCodeTask", "RedeemCodeTask"]] if codes_active() else []),
+        ["src.task.GloryHillTask", "GloryHillTask"],
         ["src.task.FarmEchoTask", "FarmEchoTask"],
+        ["src.task.MaterialFarmTask", "MaterialFarmTask"],
+        ["src.task.RecordMaterialRouteTask", "RecordMaterialRouteTask"],
         ["src.task.NightmareNestTask", "NightmareNestTask"],
         ["src.task.TacetTask", "TacetTask"],
         ["src.task.ForgeryTask", "ForgeryTask"],
@@ -322,6 +321,7 @@ config = {
         ["src.task.EnhanceEchoTask", "EnhanceEchoTask"],
         ["src.task.ChangeEchoTask", "ChangeEchoTask"],
         ["src.task.GardenTask", "GardenTask"],
+        ["src.task.DreamlandTask", "DreamlandTask"],
         # ["src.task.DiagnosisTask", "DiagnosisTask"],
     ], 'trigger_tasks': [
         ["src.task.AutoCombatTask", "AutoCombatTask"],

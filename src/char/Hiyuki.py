@@ -22,6 +22,8 @@ class Hiyuki(BaseChar):
     HOLD_LIB_CD_WAIT: float = 1.5
     # 重击/大招前等"重新锁定敌人(has_long_action2)"的最长等待 (秒): 超时仍未锁上则跳过本次, 不空招
     WAIT_LOCK_TIME_OUT: float = 2.0
+    FORTE_HOLD_TIMEOUT: float = 1.2
+    FORTE_RELEASE_CONFIRM_TIMEOUT: float = 0.25
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -72,7 +74,9 @@ class Hiyuki(BaseChar):
 
             if self.is_mouse_forte_full():
                 self.task.click(key="right")
-                self.heavy_click_forte(check_fun=self.is_mouse_forte_full)
+                heavy_confirmed = self.heavy_click_forte(
+                    self.is_mouse_forte_full, self.FORTE_HOLD_TIMEOUT, self.FORTE_RELEASE_CONFIRM_TIMEOUT)
+                self.logger.info(f'hiyuki standard heavy confirmed={bool(heavy_confirmed)}')
                 self.task.wait_until(self.liberation_available, post_action=self.click_with_interval, time_out=self.FIELD_TIME_OUT)
                 if self.click_liberation():
                     self.logger.debug('hiyuki perform lib1')
@@ -110,19 +114,16 @@ class Hiyuki(BaseChar):
                 if is_timeout:
                     break
                 self.continues_normal_attack(self.POST_RES_NORMAL_ATTACK_TIME)
-            elif self.lib_heavy_available():
+            elif lib_heavy_avail:
                 if is_timeout:
                     break
                 if self.wait_locked(self.WAIT_LOCK_TIME_OUT):
-                    self.heavy_click_forte(check_fun=self.lib_heavy_available)
-                if self.task.wait_until(self.liberation_available, post_action=self.click, time_out=0.5):
-                    if self.wait_locked(self.WAIT_LOCK_TIME_OUT) and self.hold_liberation():
-                        self.logger.debug('hiyuki perform lib2 (after heavy)')
-                        self.lib2_count = 0
-                        return True
-                self.lib2_count += 1
+                    heavy_confirmed = self.heavy_click_forte(
+                        self.lib_heavy_available, self.FORTE_HOLD_TIMEOUT, self.FORTE_RELEASE_CONFIRM_TIMEOUT)
+                    if heavy_confirmed:
+                        self.lib2_count += 1
+                    self.logger.info(f'hiyuki stance heavy confirmed={bool(heavy_confirmed)} count={self.lib2_count}')
                 self.sleep(0.1)
-                self.logger.debug(f"hiyuki heavy  count: {self.lib2_count}")
             elif bool(self.task.find_one('hiyuki_left', threshold=0.5)):
                 self.task.wait_until(lambda: not bool(self.task.find_one('hiyuki_left', threshold=0.5)),
                                      post_action=self.click, time_out=3.0)

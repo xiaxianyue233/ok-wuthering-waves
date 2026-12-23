@@ -30,6 +30,8 @@ RETARGET_SETTLE = 0.2
 RETARGET_CLICK_INTERVAL = 0.45
 # 串流血条的渐变/压缩会让同一条血条仅约 60% 像素落在颜色范围内。
 CLOUD_HEALTH_BAR_FILL = 0.6
+PC_RETARGET_INTERVAL = 0.8
+PC_HEALTH_LOST_GRACE = 1.2
 
 
 class CombatCheck(BaseWWTask):
@@ -57,6 +59,9 @@ class CombatCheck(BaseWWTask):
         self.has_lavitator = False
         self.target_enemy_error_notified = False
         self._cloud_health_lost_at = 0
+        self._pc_health_seen_at = 0
+        self._pc_retarget_at = 0
+        self._retarget_wait_total = 0.0
         self.cds = {
         }
         self.esc_count = 0
@@ -74,6 +79,13 @@ class CombatCheck(BaseWWTask):
 
     def on_combat_check(self):
         return True
+
+    def on_retarget_failed(self):
+        return False
+
+    def _record_retarget_wait(self, wall_start, elapsed):
+        if elapsed > 0:
+            self._retarget_wait_total += elapsed
 
     def reset_to_false(self, reason=""):
         self.out_of_combat_reason = reason
@@ -94,6 +106,9 @@ class CombatCheck(BaseWWTask):
         self.boss_health = None
         self.boss_health_box = None
         self._cloud_health_lost_at = 0
+        self._pc_health_seen_at = 0
+        self._pc_retarget_at = 0
+        self._retarget_wait_total = 0.0
         self.last_in_realm_not_combat = 0
         self.has_lavitator = False
         self.can_break = False
@@ -160,7 +175,11 @@ class CombatCheck(BaseWWTask):
 
     def do_check_in_combat(self, target):
         if self.in_liberation:
-            return True
+            if self._last_liberation > 0 and time.time() - self._last_liberation > 10:
+                logger.warning('in_liberation exceeded 10s without clearing, resetting to False')
+                self.in_liberation = False
+            else:
+                return True
         if self._in_combat:
             if self.scene.in_combat() is not None:
                 return self.scene.in_combat()
@@ -173,20 +192,27 @@ class CombatCheck(BaseWWTask):
                 return self.reset_to_false(reason='on_combat_check failed')
             if self.has_target():
                 self.last_in_realm_not_combat = 0
+                self._pc_health_seen_at = 0
+                self._pc_retarget_at = 0
                 return self.scene.set_in_combat()
             has_health = self.check_health_bar()
-            if self.is_browser() and self.cloud_health_bar_grace(has_health):
+            browser = self.is_browser()
+            if browser and self.cloud_health_bar_grace(has_health):
                 # 云游戏: 未锁定但敌人血条仍在(或刚消失不久)即视为战斗中,
                 # 且要先于结束条件判断, 避免技能特效/血条闪烁让声骸识别误判战斗结束
                 self.last_in_realm_not_combat = 0
                 return self.scene.set_in_combat()
             if self.combat_end_condition is not None and self.combat_end_condition():
                 return self.reset_to_false(reason='end condition reached')
+            if not browser and self.retarget_during_health_grace(has_health):
+                return self.scene.set_in_combat()
             retarget_timeout = 30 if has_health else self.target_enemy_time_out
             if self.target_enemy(wait=True, time_out=retarget_timeout, check_health=has_health):
                 logger.debug(f'retarget enemy succeeded')
                 return self.scene.set_in_combat()
             if self.should_check_monthly_card() and self.handle_monthly_card():
+                return self.scene.set_in_combat()
+            if self.on_retarget_failed():
                 return self.scene.set_in_combat()
             logger.info('target_enemy failed, try recheck break out of combat')
             return self.reset_to_false(reason='target enemy failed')
@@ -297,7 +323,7 @@ class CombatCheck(BaseWWTask):
             return getattr(current_char, 'target_box_short_combat_check', False)
         return False
 
-    def has_target(self, double_check=False):
+    def has_target(self, double_check=False, allow_bear_fix=True):
         if self.is_browser():
             return self.cloud_has_target()
         threshold = 0.6
@@ -311,11 +337,11 @@ class CombatCheck(BaseWWTask):
         if not best:
             best = self.find_best_match_in_box(self.get_box_by_name('target_box_long2'), [has_name, no_name],
                                                threshold=threshold)
-        if not best and self.allow_target_box_short_combat_check() and self.find_best_match_in_box(
-                self.get_box_by_name('target_box_short'), [has_name, no_name], threshold=threshold):
-            return True
+        if not best and self.allow_target_box_short_combat_check():
+            best = self.find_best_match_in_box(
+                self.get_box_by_name('target_box_short'), [has_name, no_name], threshold=threshold)
 
-        if not best:
+        if not best and allow_bear_fix:
             best = self.find_best_match_in_box(self.get_box_by_name(has_name).scale(1.1, 2.0),
                                                [has_name, no_name],
                                                threshold=threshold)
@@ -340,6 +366,18 @@ class CombatCheck(BaseWWTask):
         if not self._cloud_health_lost_at:
             self._cloud_health_lost_at = now
         return now - self._cloud_health_lost_at < grace
+
+    def retarget_during_health_grace(self, has_health):
+        """Let the current rotation continue while a visible enemy can be re-locked."""
+        now = time.monotonic()
+        if has_health:
+            self._pc_health_seen_at = now
+        elif not self._pc_health_seen_at or now - self._pc_health_seen_at >= PC_HEALTH_LOST_GRACE:
+            return False
+        if now >= self._pc_retarget_at:
+            self._pc_retarget_at = now + PC_RETARGET_INTERVAL
+            self.middle_click()
+        return True
 
     def cloud_lock_icon_gold_ratio(self):
         """云游戏: 定位锁定图标, 返回其中金色像素占比; 找不到图标返回 None。"""
@@ -373,34 +411,41 @@ class CombatCheck(BaseWWTask):
         timeout = self.target_enemy_time_out if time_out is None else time_out
         logger.info(f'target lost try retarget {timeout}')
         start = time.time()
+        wait_mono = time.monotonic()
         health_lost_start = None
         is_browser = self.is_browser()
         if is_browser:
             interval, settle = CLOUD_RETARGET_INTERVAL, CLOUD_RETARGET_SETTLE
         else:
             interval, settle = RETARGET_CLICK_INTERVAL, RETARGET_SETTLE
-        while time.time() - start < timeout:
-            # 点锁定键 -> 等游戏应用锁定 -> 刷新帧 -> 再判定。
-            # 不能用点击前的旧帧判定后马上补点: 已锁定时再按中键会解除锁定。
-            # 使用 BaseTask.sleep 避免经由 BaseWWTask.sleep -> check_for_monthly_card 重入 in_combat。
-            if self.middle_click(interval=interval):
-                remaining = timeout - (time.time() - start)
-                if remaining > 0:
-                    super(BaseWWTask, self).sleep(min(settle, remaining))
-            self.next_frame()
-            if self.target_visible():
-                return True
-            if check_health:
-                # 云游戏分支的 target_visible() 已在当前帧检查过 check_health_bar()，避免重复识图
-                if is_browser or not self.check_health_bar():
-                    if health_lost_start is None:
-                        health_lost_start = time.time()
-                    elif time.time() - health_lost_start > 1.2:
-                        logger.info('health bar disappeared during retarget')
-                        return False
-                else:
-                    health_lost_start = None
-        return False
+        try:
+            while time.time() - start < timeout:
+                # 点锁定键 -> 等游戏应用锁定 -> 刷新帧 -> 再判定。
+                # 不能用点击前的旧帧判定后马上补点: 已锁定时再按中键会解除锁定。
+                # 使用 BaseTask.sleep 避免经由 BaseWWTask.sleep -> check_for_monthly_card 重入 in_combat。
+                if self.middle_click(interval=interval):
+                    remaining = timeout - (time.time() - start)
+                    if remaining > 0:
+                        super(BaseWWTask, self).sleep(min(settle, remaining))
+                self.next_frame()
+                if self.target_visible():
+                    return True
+                if check_health:
+                    # 云游戏分支的 target_visible() 已在当前帧检查过 check_health_bar()，避免重复识图
+                    if is_browser or not self.check_health_bar():
+                        if health_lost_start is None:
+                            health_lost_start = time.time()
+                        elif time.time() - health_lost_start > 1.2:
+                            logger.info('health bar disappeared during retarget')
+                            return False
+                    else:
+                        health_lost_start = None
+            return False
+        finally:
+            if self._in_combat:
+                waited = time.monotonic() - wait_mono
+                if waited >= 0.3:
+                    self._record_retarget_wait(start, waited)
 
     def has_health_bar(self):
         if self._in_combat:
